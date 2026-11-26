@@ -1,0 +1,72 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+
+const PULLBACK_MS = 3000;
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+export class CameraController {
+  private camera: THREE.PerspectiveCamera;
+  private canvas: HTMLCanvasElement;
+  private orbit: OrbitControls | null = null;
+
+  constructor(camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement) {
+    this.camera = camera;
+    this.canvas = canvas;
+  }
+
+  public playIntroPullback(): Promise<void> {
+    const start = this.camera.position.clone();
+    const end = new THREE.Vector3(0, 1, 8);
+    return new Promise((resolve) => {
+      const started = Date.now();
+      const tick = (): void => {
+        const elapsed = Date.now() - started;
+        const t = Math.min(1, elapsed / PULLBACK_MS);
+        const e = easeInOutCubic(t);
+        this.camera.position.lerpVectors(start, end, e);
+        this.camera.lookAt(0, 2, 0);
+        if (t >= 1) resolve();
+        else setTimeout(tick, 16);
+      };
+      tick();
+    });
+  }
+
+  public enableOrbit(): void {
+    if (this.orbit) return;
+    this.orbit = new OrbitControls(this.camera, this.canvas);
+    this.orbit.enableDamping = true;
+    this.orbit.dampingFactor = 0.08;
+    this.orbit.autoRotate = true;
+    this.orbit.autoRotateSpeed = 0.3;
+    this.orbit.minDistance = 4;
+    this.orbit.maxDistance = 14;
+    this.orbit.target.set(0, 2, 0);
+    this.orbit.update();
+  }
+
+  public disableOrbit(): void {
+    if (!this.orbit) return;
+    this.orbit.dispose();
+    this.orbit = null;
+  }
+
+  public update(): void {
+    this.orbit?.update();
+  }
+
+  public pauseAutoRotate(): void {
+    if (this.orbit) this.orbit.autoRotate = false;
+  }
+
+  public resumeAutoRotate(): void {
+    if (this.orbit) this.orbit.autoRotate = true;
+  }
+
+  public dispose(): void {
+    this.disableOrbit();
+  }
+}

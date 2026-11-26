@@ -1,0 +1,13 @@
+export function tornadoPoints(count: number): Float32Array {
+  const out = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const y = Math.random() * 6;
+    const radius = 0.5 + (y / 6) * 2.5;
+    const theta = Math.random() * Math.PI * 2 + y * 2.0;
+    const r = radius * Math.sqrt(Math.random());
+    out[i * 3] = Math.cos(theta) * r;
+    out[i * 3 + 1] = y;
+    out[i * 3 + 2] = Math.sin(theta) * r;
+  }
+  return out;
+}
