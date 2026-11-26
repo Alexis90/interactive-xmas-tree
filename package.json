@@ -1,0 +1,37 @@
+{
+  "name": "interactive-christmas-tree",
+  "version": "0.1.0",
+  "description": "An embeddable 3D interactive Christmas tree Web Component.",
+  "type": "module",
+  "main": "./dist/interactive-christmas-tree.umd.cjs",
+  "module": "./dist/interactive-christmas-tree.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/interactive-christmas-tree.js",
+      "require": "./dist/interactive-christmas-tree.umd.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "assets"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "peerDependencies": {
+    "three": "^0.160.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.160.0",
+    "happy-dom": "^12.10.3",
+    "three": "^0.160.0",
+    "typescript": "^5.3.3",
+    "vite": "^5.0.10",
+    "vitest": "^1.1.0"
+  }
+}
