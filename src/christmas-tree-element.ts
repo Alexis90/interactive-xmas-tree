@@ -1,4 +1,5 @@
 import { DEFAULT_CONFIG, type ChristmasTreeConfig } from './config';
+import { SceneRuntime } from './scene/scene';
 
 function parsePhotos(raw: string | null): string[] {
   if (!raw) return DEFAULT_CONFIG.photos;
@@ -18,8 +19,15 @@ function parseBool(raw: string | null, fallback: boolean): boolean {
   return fallback;
 }
 
+const SHADOW_STYLE = `
+  :host { display: block; position: relative; width: 100%; height: 100%; background: #041510; overflow: hidden; }
+  .canvas-host { position: absolute; inset: 0; width: 100%; height: 100%; }
+`;
+
 export class ChristmasTreeElement extends HTMLElement {
   public config: ChristmasTreeConfig = { ...DEFAULT_CONFIG };
+  private runtime: SceneRuntime | null = null;
+  private canvasHost: HTMLDivElement | null = null;
 
   connectedCallback(): void {
     if (!this.shadowRoot) {
@@ -31,9 +39,27 @@ export class ChristmasTreeElement extends HTMLElement {
       gestures: parseBool(this.getAttribute('gestures'), DEFAULT_CONFIG.gestures),
       autoplayMusic: parseBool(this.getAttribute('autoplay-music'), DEFAULT_CONFIG.autoplayMusic),
     };
+
+    const root = this.shadowRoot!;
+    if (root.childNodes.length === 0) {
+      const style = document.createElement('style');
+      style.textContent = SHADOW_STYLE;
+      root.appendChild(style);
+      this.canvasHost = document.createElement('div');
+      this.canvasHost.className = 'canvas-host';
+      root.appendChild(this.canvasHost);
+    }
+
+    if (!this.runtime && this.canvasHost) {
+      this.runtime = new SceneRuntime(this.canvasHost, {});
+      this.runtime.start();
+    }
   }
 
   disconnectedCallback(): void {
-    // Lifecycle cleanup added in Task 2.
+    if (this.runtime) {
+      this.runtime.dispose();
+      this.runtime = null;
+    }
   }
 }
