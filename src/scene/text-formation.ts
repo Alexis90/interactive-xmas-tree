@@ -79,7 +79,7 @@ function geometricFallback(text: string, pointCount: number, bounds: Bounds): Fl
 }
 
 export function sampleTextPoints(text: string, pointCount: number, bounds: Bounds): Float32Array {
-  if (!text || text.length === 0) return new Float32Array(pointCount * 3);
+  if (!text || text.trim().length === 0) return new Float32Array(pointCount * 3);
   const sampled = canvasSample(text, pointCount, bounds);
   if (sampled) return sampled;
   return geometricFallback(text, pointCount, bounds);

@@ -95,6 +95,9 @@ export class Polaroids {
   private raycaster = new THREE.Raycaster();
   private selection: SelectionState | null = null;
   private dimmableMaterials: THREE.Material[] = [];
+  private preloadedImages: HTMLImageElement[] | null = null;
+  private attached = false;
+  private disposed = false;
 
   constructor(scene: THREE.Scene, urls: string[], anchors: THREE.Vector3[]) {
     this.urls = urls.slice(0, anchors.length);
@@ -102,9 +105,18 @@ export class Polaroids {
     scene.add(this.object);
   }
 
-  public async load(): Promise<void> {
-    if (this.urls.length === 0) return;
-    const images = await loadImages(this.urls);
+  public async preload(): Promise<void> {
+    if (this.preloadedImages || this.urls.length === 0) {
+      this.preloadedImages = this.preloadedImages ?? [];
+      return;
+    }
+    this.preloadedImages = await loadImages(this.urls);
+  }
+
+  public attach(): void {
+    if (this.attached || this.disposed) return;
+    this.attached = true;
+    const images = this.preloadedImages ?? [];
     for (let i = 0; i < images.length; i++) {
       const tex = imageToTexture(images[i]);
       this.textures.push(tex);
@@ -113,13 +125,28 @@ export class Polaroids {
       this.object.add(mesh);
       this.groups.push(mesh);
       mesh.traverse((obj) => {
-        const m = (obj as THREE.Mesh).material as THREE.Material | undefined;
-        if (m && (m as THREE.MeshBasicMaterial).transparent !== undefined) {
-          (m as THREE.MeshBasicMaterial).transparent = true;
+        const m = (obj as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+        if (m && m.transparent !== undefined) {
+          m.transparent = true;
+          m.opacity = 0;
           this.dimmableMaterials.push(m);
         }
       });
     }
+    void this.fadeIn();
+  }
+
+  public async load(): Promise<void> {
+    await this.preload();
+    this.attach();
+  }
+
+  private fadeIn(): Promise<void> {
+    const materials = this.dimmableMaterials.slice();
+    return tweenValue(900, (e) => {
+      if (this.disposed) return;
+      for (const m of materials) (m as THREE.MeshBasicMaterial).opacity = e;
+    });
   }
 
   public hasSelection(): boolean {
@@ -153,6 +180,7 @@ export class Polaroids {
     this.dimOthers(index, 0.3);
 
     await tweenValue(SELECT_TWEEN_MS, (e) => {
+      if (this.disposed) return;
       group.position.lerpVectors(startPos, targetPos, e);
       group.scale.lerpVectors(startScale, targetScale, e);
     });
@@ -169,9 +197,11 @@ export class Polaroids {
     const fromPos = group.position.clone();
     const fromScale = group.scale.clone();
     await tweenValue(SELECT_TWEEN_MS, (e) => {
+      if (this.disposed) return;
       group.position.lerpVectors(fromPos, sel.startPos, e);
       group.scale.lerpVectors(fromScale, sel.startScale, e);
     });
+    if (this.disposed) return;
     this.restoreOthers();
     this.selection = null;
   }
@@ -219,6 +249,7 @@ export class Polaroids {
   }
 
   public dispose(): void {
+    this.disposed = true;
     for (const g of this.groups) {
       g.traverse((obj) => {
         const mesh = obj as THREE.Mesh;

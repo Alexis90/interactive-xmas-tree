@@ -11,6 +11,7 @@ export class CameraController {
   private camera: THREE.PerspectiveCamera;
   private canvas: HTMLCanvasElement;
   private orbit: OrbitControls | null = null;
+  private disposed = false;
 
   constructor(camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement) {
     this.camera = camera;
@@ -23,6 +24,10 @@ export class CameraController {
     return new Promise((resolve) => {
       const started = Date.now();
       const tick = (): void => {
+        if (this.disposed) {
+          resolve();
+          return;
+        }
         const elapsed = Date.now() - started;
         const t = Math.min(1, elapsed / PULLBACK_MS);
         const e = easeInOutCubic(t);
@@ -67,6 +72,7 @@ export class CameraController {
   }
 
   public dispose(): void {
+    this.disposed = true;
     this.disableOrbit();
   }
 }

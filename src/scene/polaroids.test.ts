@@ -61,4 +61,14 @@ describe('Polaroids', () => {
     expect(p.object.children.length).toBe(40);
     p.dispose();
   });
+
+  it('separates preload from attach so photos can preload at mount (I3)', async () => {
+    const scene = new THREE.Scene();
+    const p = new Polaroids(scene, ['ok://a', 'ok://b'], generateBranchAnchors(40));
+    await p.preload();
+    expect(p.object.children.length).toBe(0);
+    p.attach();
+    expect(p.object.children.length).toBe(2);
+    p.dispose();
+  });
 });

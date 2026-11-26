@@ -20,6 +20,7 @@ export class Envelope {
   private opening = false;
   private opened = false;
   private wobbleT = 0;
+  private disposed = false;
 
   constructor(scene: THREE.Scene) {
     this.object = new THREE.Group();
@@ -108,6 +109,10 @@ export class Envelope {
     return new Promise((resolve) => {
       const started = Date.now();
       const tick = (): void => {
+        if (this.disposed) {
+          resolve();
+          return;
+        }
         const elapsed = Date.now() - started;
         const t = Math.min(1, elapsed / durationMs);
         step(t);
@@ -119,6 +124,7 @@ export class Envelope {
   }
 
   public dispose(): void {
+    this.disposed = true;
     this.object.removeFromParent();
     (this.body.geometry as THREE.BufferGeometry).dispose();
     (this.body.material as THREE.Material).dispose();

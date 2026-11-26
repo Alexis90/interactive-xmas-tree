@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SceneRuntime } from './scene/scene';
 import { PhaseMachine } from './sequence/state-machine';
+import { wireVisibilityToPhase } from './sequence/visibility-wire';
 import { ParticleField } from './scene/particles';
 import { Envelope } from './scene/envelope';
 import { CameraController } from './scene/camera-controller';
@@ -10,6 +11,7 @@ import { sampleTreePoints, generateBranchAnchors } from './scene/tree-formation'
 import { sampleTextPoints } from './scene/text-formation';
 import { detectDeviceTier, particleBudget } from './utils/device-tier';
 import { AudioManager } from './audio/audio-manager';
+import { DEFAULT_AUDIO_ASSETS } from './audio/assets';
 import type { ChristmasTreeConfig } from './config';
 import type { GestureHandle } from './gestures/gesture-controller';
 
@@ -33,6 +35,7 @@ export class App {
   private canvas: HTMLCanvasElement | null;
   private gestureHandle: GestureHandle | null = null;
   private audio: AudioManager;
+  private unwireVisibility: (() => void) | null = null;
 
   constructor(host: HTMLElement, config: ChristmasTreeConfig) {
     this.config = config;
@@ -78,7 +81,10 @@ export class App {
       this.polaroids.updateBillboard(this.runtime.camera);
     });
     this.runtime.start();
+    this.unwireVisibility = wireVisibilityToPhase(this.phase);
     this.phase.start();
+    void this.polaroids.preload();
+    void this.audio.attachAssets(DEFAULT_AUDIO_ASSETS);
     void this.envelope.playEntrance();
     if (this.config.gestures) void this.maybeEnableGestures();
   }
@@ -120,7 +126,7 @@ export class App {
       this.particles.setTargets(sampleTreePoints(this.particles.count));
     });
     this.phase.onEnter('photos', () => {
-      void this.polaroids.load();
+      this.polaroids.attach();
     });
     this.phase.onEnter('explore', () => {
       this.cameraController.enableOrbit();
@@ -170,6 +176,7 @@ export class App {
     if (this.keyHandler && typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.keyHandler);
     }
+    this.unwireVisibility?.();
     this.gestureHandle?.dispose();
     this.audio.dispose();
     this.unsubFrame?.();

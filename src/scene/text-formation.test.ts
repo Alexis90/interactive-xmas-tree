@@ -8,6 +8,11 @@ describe('sampleTextPoints', () => {
     expect(Array.from(r).every((v) => v === 0)).toBe(true);
   });
 
+  it('whitespace-only string → all zeros (I4)', () => {
+    const r = sampleTextPoints('   \t\n ', 100, { width: 10, height: 2 });
+    expect(Array.from(r).every((v) => v === 0)).toBe(true);
+  });
+
   it('fits a long string inside the bounds (Review Focus #4)', () => {
     const r = sampleTextPoints('a'.repeat(200), 1000, { width: 10, height: 2 });
     let maxX = -Infinity;
