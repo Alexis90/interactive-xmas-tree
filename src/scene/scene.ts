@@ -36,8 +36,9 @@ export class SceneRuntime {
 
     const width = host.clientWidth || 1;
     const height = host.clientHeight || 1;
-    this.camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 100);
-    this.camera.position.set(0, 1, 8);
+    this.camera = new THREE.PerspectiveCamera(55, width / height, 0.1, 100);
+    this.camera.position.set(0, 0, 2.6);
+    this.camera.lookAt(0, 0, 0);
 
     this.renderer = this.createRenderer(opts.webgl2Required ?? false);
     if (this.renderer) {

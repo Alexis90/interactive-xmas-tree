@@ -18,7 +18,7 @@ function pickColor(rand: number): THREE.Color {
   return new THREE.Color(PARTICLE_COLORS[0].color);
 }
 
-const DEFAULT_K = 3.0;
+const DEFAULT_K = 1.1;
 
 export class ParticleField {
   public readonly count: number;
@@ -62,7 +62,16 @@ export class ParticleField {
     });
 
     this.object = new THREE.Points(this.geometry, this.material);
+    this.object.visible = false;
     scene.add(this.object);
+  }
+
+  public show(): void {
+    this.object.visible = true;
+  }
+
+  public hide(): void {
+    this.object.visible = false;
   }
 
   public setTargets(positions: Float32Array): void {

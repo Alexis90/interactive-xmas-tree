@@ -15,12 +15,12 @@ describe('PhaseMachine', () => {
     expect(m.current()).toBe('tornado');
   });
 
-  it('auto-advances tornado after 3s', () => {
+  it('auto-advances tornado after its duration', () => {
     vi.useFakeTimers();
     const m = new PhaseMachine();
     m.start();
     m.advance();
-    vi.advanceTimersByTime(3000);
+    vi.advanceTimersByTime(4500);
     expect(m.current()).toBe('text');
     vi.useRealTimers();
   });
@@ -30,12 +30,12 @@ describe('PhaseMachine', () => {
     const m = new PhaseMachine();
     m.start();
     m.advance();
-    vi.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(1500);
     m.pause();
     vi.advanceTimersByTime(10_000);
     expect(m.current()).toBe('tornado');
     m.resume();
-    vi.advanceTimersByTime(2000);
+    vi.advanceTimersByTime(3100);
     expect(m.current()).toBe('text');
     vi.useRealTimers();
   });

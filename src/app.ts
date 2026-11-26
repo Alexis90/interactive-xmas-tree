@@ -16,8 +16,8 @@ import type { ChristmasTreeConfig } from './config';
 import type { GestureHandle } from './gestures/gesture-controller';
 
 const POLAROID_ANCHOR_COUNT = 40;
-const TEXT_BOUNDS = { width: 6, height: 1.2 };
-const TEXT_Y_OFFSET = 2.0;
+const TEXT_BOUNDS = { width: 7.5, height: 1.6 };
+const TEXT_Y_OFFSET = 2.4;
 
 export class App {
   private runtime: SceneRuntime;
@@ -114,6 +114,7 @@ export class App {
   private wirePhases(): void {
     this.phase.onEnter('tornado', () => {
       this.particles.setTargets(tornadoPoints(this.particles.count));
+      this.particles.show();
       this.audio.play('whoosh');
       void this.cameraController.playIntroPullback();
     });

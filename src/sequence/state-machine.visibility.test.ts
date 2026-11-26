@@ -20,7 +20,7 @@ describe('wireVisibilityToPhase', () => {
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
     document.dispatchEvent(new Event('visibilitychange'));
 
-    vi.advanceTimersByTime(2600);
+    vi.advanceTimersByTime(4100);
     expect(m.current()).toBe('text');
 
     unwire();

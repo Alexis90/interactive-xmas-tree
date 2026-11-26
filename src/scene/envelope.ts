@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { PALETTE } from '../config';
 
-const ENTRANCE_MS = 2000;
-const OPEN_MS = 1000;
+const ENTRANCE_MS = 2800;
+const OPEN_MS = 1400;
 
-function easeOutCubic(t: number): number {
-  return 1 - Math.pow(1 - t, 3);
+function easeOutQuint(t: number): number {
+  return 1 - Math.pow(1 - t, 5);
+}
+function easeInOutSine(t: number): number {
+  return -(Math.cos(Math.PI * t) - 1) / 2;
 }
 
 export type OpenListener = () => void;
@@ -25,12 +28,12 @@ export class Envelope {
   constructor(scene: THREE.Scene) {
     this.object = new THREE.Group();
 
-    const bodyGeo = new THREE.BoxGeometry(2.2, 1.4, 0.08);
+    const bodyGeo = new THREE.BoxGeometry(2.8, 1.9, 0.1);
     const bodyMat = new THREE.MeshStandardMaterial({ color: PALETTE.emerald, roughness: 0.6, metalness: 0.05 });
     this.body = new THREE.Mesh(bodyGeo, bodyMat);
     this.object.add(this.body);
 
-    const flapGeo = new THREE.PlaneGeometry(2.2, 0.8);
+    const flapGeo = new THREE.PlaneGeometry(2.8, 1.05);
     const flapMat = new THREE.MeshStandardMaterial({
       color: PALETTE.emerald,
       roughness: 0.55,
@@ -38,13 +41,13 @@ export class Envelope {
       side: THREE.DoubleSide,
     });
     this.flapPlane = new THREE.Mesh(flapGeo, flapMat);
-    this.flapPlane.position.set(0, -0.4, 0);
+    this.flapPlane.position.set(0, -0.525, 0);
     this.flap = new THREE.Group();
-    this.flap.position.set(0, 0.7, 0.05);
+    this.flap.position.set(0, 0.95, 0.06);
     this.flap.add(this.flapPlane);
     this.object.add(this.flap);
 
-    const sealGeo = new THREE.SphereGeometry(0.12, 16, 16);
+    const sealGeo = new THREE.SphereGeometry(0.16, 16, 16);
     const sealMat = new THREE.MeshStandardMaterial({
       color: PALETTE.gold,
       roughness: 0.3,
@@ -67,12 +70,12 @@ export class Envelope {
   }
 
   public playEntrance(): Promise<void> {
-    const startZ = -10;
+    const startZ = -12;
     const endZ = 0;
     return this.tween(ENTRANCE_MS, (t) => {
-      const e = easeOutCubic(t);
+      const e = easeOutQuint(t);
       this.object.position.z = startZ + (endZ - startZ) * e;
-      const s = 0.8 + 0.2 * e;
+      const s = 0.7 + 0.3 * e;
       this.object.scale.setScalar(s);
     });
   }
@@ -82,12 +85,12 @@ export class Envelope {
     this.opening = true;
     for (const cb of this.openListeners) cb();
     const startRot = 0;
-    const endRot = -Math.PI * 0.9;
+    const endRot = -Math.PI * 0.95;
     return this.tween(OPEN_MS, (t) => {
-      const e = easeOutCubic(t);
+      const e = easeInOutSine(t);
       this.flap.rotation.x = startRot + (endRot - startRot) * e;
       const mat = this.seal.material as THREE.MeshStandardMaterial;
-      mat.opacity = 1 - e;
+      mat.opacity = Math.max(0, 1 - e * 1.4);
     }).then(() => {
       this.opened = true;
       this.opening = false;

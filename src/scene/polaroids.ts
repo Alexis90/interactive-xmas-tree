@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { PALETTE } from '../config';
 import { loadImages, centerCropRect } from '../utils/image-loader';
 
-const POLAROID_WIDTH = 1.0;
-const POLAROID_HEIGHT = 1.25;
-const PHOTO_INSET = 0.06;
-const PHOTO_BOTTOM_STRIP = 0.18;
+const POLAROID_WIDTH = 0.42;
+const POLAROID_HEIGHT = 0.52;
+const PHOTO_INSET = 0.028;
+const PHOTO_BOTTOM_STRIP = 0.08;
 const PHOTO_ASPECT =
   (POLAROID_WIDTH - PHOTO_INSET * 2) / (POLAROID_HEIGHT - PHOTO_INSET * 2 - PHOTO_BOTTOM_STRIP);
 
