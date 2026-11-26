@@ -20,7 +20,7 @@ describe('PhaseMachine', () => {
     const m = new PhaseMachine();
     m.start();
     m.advance();
-    vi.advanceTimersByTime(2900);
+    vi.advanceTimersByTime(4100);
     expect(m.current()).toBe('text');
     vi.useRealTimers();
   });
@@ -30,12 +30,12 @@ describe('PhaseMachine', () => {
     const m = new PhaseMachine();
     m.start();
     m.advance();
-    vi.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(1500);
     m.pause();
     vi.advanceTimersByTime(10_000);
     expect(m.current()).toBe('burst');
     m.resume();
-    vi.advanceTimersByTime(1900);
+    vi.advanceTimersByTime(2600);
     expect(m.current()).toBe('text');
     vi.useRealTimers();
   });

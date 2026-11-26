@@ -18,11 +18,11 @@ function pickColor(rand: number): THREE.Color {
   return new THREE.Color(PARTICLE_COLORS[0].color);
 }
 
-const DEFAULT_K = 1.1;
+const DEFAULT_K = 0.75;
 const AMBIENT_RADIUS = 14;
 const AMBIENT_DRIFT = 0.08;
-const SWIRL_MAX_Y = 6.4;
-const BURST_DAMPING = 0.985;
+const SWIRL_MAX_Y = 7.6;
+const BURST_DAMPING = 0.991;
 
 type Mode = 'ambient' | 'burst' | 'target' | 'swirl';
 
@@ -129,9 +129,9 @@ export class ParticleField {
       const r = Math.hypot(x, z);
       this.orbitRadius[i] = Math.max(0.3, r);
       this.orbitAngle[i] = Math.atan2(z, x);
-      this.orbitSpeed[i] = 0.5 + Math.random() * 1.1;
+      this.orbitSpeed[i] = 0.35 + Math.random() * 0.75;
       this.orbitY[i] = y;
-      this.orbitRise[i] = 0.4 + Math.random() * 0.6;
+      this.orbitRise[i] = 0.3 + Math.random() * 0.45;
     }
   }
 

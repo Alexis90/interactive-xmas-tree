@@ -15,7 +15,7 @@ describe('Envelope', () => {
     const scene = new THREE.Scene();
     const e = new Envelope(scene);
     const p = e.playEntrance();
-    vi.advanceTimersByTime(2900);
+    vi.advanceTimersByTime(4100);
     await expect(p).resolves.toBeUndefined();
     vi.useRealTimers();
     e.dispose();
@@ -27,7 +27,7 @@ describe('Envelope', () => {
     const e = new Envelope(scene);
     const before = e.flapRotationX();
     const p = e.playOpen();
-    vi.advanceTimersByTime(1500);
+    vi.advanceTimersByTime(2300);
     await expect(p).resolves.toBeUndefined();
     const after = e.flapRotationX();
     expect(after).toBeLessThan(before);

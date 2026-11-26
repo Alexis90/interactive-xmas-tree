@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { PALETTE } from '../config';
 
-const ENTRANCE_MS = 2800;
-const OPEN_MS = 1400;
-const FADE_MS = 1200;
+const ENTRANCE_MS = 4000;
+const OPEN_MS = 2200;
+const FADE_MS = 2000;
 
 function easeOutQuint(t: number): number {
   return 1 - Math.pow(1 - t, 5);

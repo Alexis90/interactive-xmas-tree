@@ -6,6 +6,7 @@ import { ParticleField } from './scene/particles';
 import { Envelope } from './scene/envelope';
 import { CameraController } from './scene/camera-controller';
 import { Polaroids } from './scene/polaroids';
+import { BackgroundLights } from './scene/background-lights';
 import { sampleTreePoints, generateBranchAnchors } from './scene/tree-formation';
 import { sampleTextPoints } from './scene/text-formation';
 import { detectDeviceTier, particleBudget } from './utils/device-tier';
@@ -25,6 +26,8 @@ export class App {
   private envelope: Envelope;
   private cameraController: CameraController;
   private polaroids: Polaroids;
+  private backgroundLights: BackgroundLights;
+  private elapsedTime = 0;
   private config: ChristmasTreeConfig;
   private unsubFrame: (() => void) | null = null;
   private pointerHandler: ((e: PointerEvent) => void) | null = null;
@@ -60,6 +63,8 @@ export class App {
     const anchors = generateBranchAnchors(POLAROID_ANCHOR_COUNT);
     this.polaroids = new Polaroids(this.runtime.scene, this.config.photos, anchors);
 
+    this.backgroundLights = new BackgroundLights(this.runtime.scene, 90);
+
     this.audio = new AudioManager({ autoplayMusic: this.config.autoplayMusic });
 
     this.phase = new PhaseMachine();
@@ -73,10 +78,12 @@ export class App {
 
   public start(): void {
     this.unsubFrame = this.runtime.onFrame((dt) => {
+      this.elapsedTime += dt;
       this.envelope.update(dt);
       this.particles.update(dt);
       this.cameraController.update();
       this.polaroids.updateBillboard(this.runtime.camera);
+      this.backgroundLights.update(this.elapsedTime);
     });
     this.runtime.start();
     this.unwireVisibility = wireVisibilityToPhase(this.phase);
@@ -189,6 +196,7 @@ export class App {
     this.particles.dispose();
     this.cameraController.dispose();
     this.polaroids.dispose();
+    this.backgroundLights.dispose();
     this.runtime.dispose();
     void this.hostElement;
   }

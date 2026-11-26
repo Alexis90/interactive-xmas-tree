@@ -11,7 +11,7 @@ describe('CameraController', () => {
     const canvas = document.createElement('canvas');
     const c = new CameraController(cam, canvas);
     const p = c.playIntroPullback();
-    vi.advanceTimersByTime(4600);
+    vi.advanceTimersByTime(5100);
     await p;
     expect(cam.position.z).toBeGreaterThan(5);
     vi.useRealTimers();
