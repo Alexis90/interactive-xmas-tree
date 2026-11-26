@@ -1,5 +1,5 @@
 import { DEFAULT_CONFIG, type ChristmasTreeConfig } from './config';
-import { SceneRuntime } from './scene/scene';
+import { App } from './app';
 
 function parsePhotos(raw: string | null): string[] {
   if (!raw) return DEFAULT_CONFIG.photos;
@@ -51,7 +51,7 @@ const SVG_UNMUTED = `
 export class ChristmasTreeElement extends HTMLElement {
   public config: ChristmasTreeConfig = { ...DEFAULT_CONFIG };
   public muteButton: HTMLButtonElement | null = null;
-  private runtime: SceneRuntime | null = null;
+  private app: App | null = null;
   private canvasHost: HTMLDivElement | null = null;
   private muted = true;
 
@@ -81,21 +81,21 @@ export class ChristmasTreeElement extends HTMLElement {
       this.muteButton.addEventListener('click', () => {
         this.muted = !this.muted;
         this.muteButton!.innerHTML = this.muted ? SVG_MUTED : SVG_UNMUTED;
-        this.dispatchEvent(new CustomEvent('christmas-tree:mute', { detail: { muted: this.muted } }));
+        this.app?.setMuted(this.muted);
       });
       root.appendChild(this.muteButton);
     }
 
-    if (!this.runtime && this.canvasHost) {
-      this.runtime = new SceneRuntime(this.canvasHost, {});
-      this.runtime.start();
+    if (!this.app && this.canvasHost) {
+      this.app = new App(this.canvasHost, this.config);
+      this.app.start();
     }
   }
 
   disconnectedCallback(): void {
-    if (this.runtime) {
-      this.runtime.dispose();
-      this.runtime = null;
+    if (this.app) {
+      this.app.dispose();
+      this.app = null;
     }
   }
 }

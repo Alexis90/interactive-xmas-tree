@@ -9,6 +9,7 @@ import { tornadoPoints } from './scene/tornado';
 import { sampleTreePoints, generateBranchAnchors } from './scene/tree-formation';
 import { sampleTextPoints } from './scene/text-formation';
 import { detectDeviceTier, particleBudget } from './utils/device-tier';
+import { AudioManager } from './audio/audio-manager';
 import type { ChristmasTreeConfig } from './config';
 import type { GestureHandle } from './gestures/gesture-controller';
 
@@ -31,6 +32,7 @@ export class App {
   private hostElement: HTMLElement;
   private canvas: HTMLCanvasElement | null;
   private gestureHandle: GestureHandle | null = null;
+  private audio: AudioManager;
 
   constructor(host: HTMLElement, config: ChristmasTreeConfig) {
     this.config = config;
@@ -57,9 +59,15 @@ export class App {
     const anchors = generateBranchAnchors(POLAROID_ANCHOR_COUNT);
     this.polaroids = new Polaroids(this.runtime.scene, this.config.photos, anchors);
 
+    this.audio = new AudioManager({ autoplayMusic: this.config.autoplayMusic });
+
     this.phase = new PhaseMachine();
     this.wirePhases();
     this.installInput();
+  }
+
+  public setMuted(muted: boolean): void {
+    this.audio.setMuted(muted);
   }
 
   public start(): void {
@@ -83,6 +91,8 @@ export class App {
   }
 
   public openEnvelope(): void {
+    this.audio.unlock();
+    this.audio.play('envelope');
     void this.envelope.playOpen().then(() => this.phase.advance());
   }
 
@@ -98,6 +108,7 @@ export class App {
   private wirePhases(): void {
     this.phase.onEnter('tornado', () => {
       this.particles.setTargets(tornadoPoints(this.particles.count));
+      this.audio.play('whoosh');
       void this.cameraController.playIntroPullback();
     });
     this.phase.onEnter('text', () => {
@@ -160,6 +171,7 @@ export class App {
       window.removeEventListener('keydown', this.keyHandler);
     }
     this.gestureHandle?.dispose();
+    this.audio.dispose();
     this.unsubFrame?.();
     this.envelope.dispose();
     this.particles.dispose();
