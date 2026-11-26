@@ -17,6 +17,36 @@ export type OpenListener = () => void;
 const BODY_WIDTH = 1.9;
 const BODY_HEIGHT = 1.28;
 const BODY_DEPTH = 0.06;
+const CORNER_RADIUS = 0.12;
+
+function roundedRectShape(w: number, h: number, radius: number): THREE.Shape {
+  const s = new THREE.Shape();
+  const hw = w / 2;
+  const hh = h / 2;
+  s.moveTo(-hw + radius, -hh);
+  s.lineTo(hw - radius, -hh);
+  s.quadraticCurveTo(hw, -hh, hw, -hh + radius);
+  s.lineTo(hw, hh - radius);
+  s.quadraticCurveTo(hw, hh, hw - radius, hh);
+  s.lineTo(-hw + radius, hh);
+  s.quadraticCurveTo(-hw, hh, -hw, hh - radius);
+  s.lineTo(-hw, -hh + radius);
+  s.quadraticCurveTo(-hw, -hh, -hw + radius, -hh);
+  return s;
+}
+
+function roundedFlapShape(w: number, h: number, radius: number): THREE.Shape {
+  const s = new THREE.Shape();
+  const hw = w / 2;
+  s.moveTo(-hw, 0);
+  s.lineTo(hw, 0);
+  s.lineTo(hw, -h + radius);
+  s.quadraticCurveTo(hw, -h, hw - radius, -h);
+  s.lineTo(-hw + radius, -h);
+  s.quadraticCurveTo(-hw, -h, -hw, -h + radius);
+  s.lineTo(-hw, 0);
+  return s;
+}
 
 function makeStarShape(outer: number, inner: number, points: number): THREE.Shape {
   const shape = new THREE.Shape();
@@ -51,36 +81,44 @@ export class Envelope {
   constructor(scene: THREE.Scene) {
     this.object = new THREE.Group();
 
-    const bodyGeo = new THREE.BoxGeometry(BODY_WIDTH, BODY_HEIGHT, BODY_DEPTH);
+    const bodyShape = roundedRectShape(BODY_WIDTH, BODY_HEIGHT, CORNER_RADIUS);
+    const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
+      depth: BODY_DEPTH,
+      bevelEnabled: true,
+      bevelSize: 0.018,
+      bevelThickness: 0.018,
+      bevelSegments: 3,
+      curveSegments: 16,
+    });
     const bodyMat = this.makeMat(PALETTE.emerald, 0.55, 0.12);
     this.body = new THREE.Mesh(bodyGeo, bodyMat);
     this.object.add(this.body);
 
-    const flapHeight = BODY_HEIGHT * 0.55;
-    const flapGeo = new THREE.PlaneGeometry(BODY_WIDTH, flapHeight);
+    const flapHeight = BODY_HEIGHT * 0.58;
+    const flapShape = roundedFlapShape(BODY_WIDTH, flapHeight, CORNER_RADIUS * 0.9);
+    const flapGeo = new THREE.ShapeGeometry(flapShape, 16);
     const flapMat = this.makeMat(PALETTE.emerald, 0.5, 0.12);
     this.flapPlane = new THREE.Mesh(flapGeo, flapMat);
-    this.flapPlane.position.set(0, -flapHeight / 2, 0);
     const flapInner = new THREE.Mesh(flapGeo.clone(), this.makeMat(PALETTE.ivory, 0.5, 0.05));
-    flapInner.position.set(0, -flapHeight / 2, -0.002);
+    flapInner.position.z = -0.002;
     flapInner.rotation.y = Math.PI;
     this.flap = new THREE.Group();
-    this.flap.position.set(0, BODY_HEIGHT / 2, BODY_DEPTH / 2 + 0.003);
+    this.flap.position.set(0, BODY_HEIGHT / 2 - 0.02, BODY_DEPTH + 0.005);
     this.flap.add(this.flapPlane, flapInner);
     this.object.add(this.flap);
 
     this.seal = new THREE.Group();
-    const discGeo = new THREE.CylinderGeometry(0.19, 0.2, 0.05, 48);
-    const sealMat = this.makeMat(PALETTE.gold, 0.22, 0.85);
+    const discGeo = new THREE.CylinderGeometry(0.24, 0.26, 0.06, 48);
+    const sealMat = this.makeMat(PALETTE.gold, 0.2, 0.9);
     this.sealDisc = new THREE.Mesh(discGeo, sealMat);
     this.sealDisc.rotation.x = Math.PI / 2;
 
-    const starShape = makeStarShape(0.11, 0.045, 5);
-    const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.025, bevelEnabled: false });
+    const starShape = makeStarShape(0.15, 0.062, 5);
+    const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.035, bevelEnabled: false });
     this.sealStar = new THREE.Mesh(starGeo, sealMat);
-    this.sealStar.position.z = 0.03;
+    this.sealStar.position.z = 0.04;
     this.seal.add(this.sealDisc, this.sealStar);
-    this.seal.position.set(0, -0.04, BODY_DEPTH / 2 + 0.03);
+    this.seal.position.set(0, -0.06, BODY_DEPTH + 0.04);
     this.object.add(this.seal);
 
     this.object.position.set(0, 0, -12);
@@ -160,6 +198,10 @@ export class Envelope {
 
   public flapRotationX(): number {
     return this.flap.rotation.x;
+  }
+
+  public getCenter(out: THREE.Vector3 = new THREE.Vector3()): THREE.Vector3 {
+    return out.copy(this.object.position);
   }
 
   private tween(durationMs: number, step: (t: number) => void): Promise<void> {

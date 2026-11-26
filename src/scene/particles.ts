@@ -21,9 +21,10 @@ function pickColor(rand: number): THREE.Color {
 const DEFAULT_K = 1.1;
 const AMBIENT_RADIUS = 14;
 const AMBIENT_DRIFT = 0.08;
-const SWIRL_MAX_Y = 6.0;
+const SWIRL_MAX_Y = 6.4;
+const BURST_DAMPING = 0.985;
 
-type Mode = 'ambient' | 'swirl' | 'target';
+type Mode = 'ambient' | 'burst' | 'target' | 'swirl';
 
 export class ParticleField {
   public readonly count: number;
@@ -33,7 +34,8 @@ export class ParticleField {
   private positions: Float32Array;
   private targets: Float32Array;
   private kScales: Float32Array;
-  private driftVelocities: Float32Array;
+  private velocities: Float32Array;
+  private sparkleAmp: Float32Array;
   private orbitRadius: Float32Array;
   private orbitAngle: Float32Array;
   private orbitSpeed: Float32Array;
@@ -47,7 +49,8 @@ export class ParticleField {
     this.positions = new Float32Array(count * 3);
     this.targets = new Float32Array(count * 3);
     this.kScales = new Float32Array(count);
-    this.driftVelocities = new Float32Array(count * 3);
+    this.velocities = new Float32Array(count * 3);
+    this.sparkleAmp = new Float32Array(count);
     this.orbitRadius = new Float32Array(count);
     this.orbitAngle = new Float32Array(count);
     this.orbitSpeed = new Float32Array(count);
@@ -69,9 +72,11 @@ export class ParticleField {
       this.positions[i * 3 + 2] = -Math.abs(r * Math.cos(phi)) - 2;
 
       this.kScales[i] = 0.5 + Math.random() * 1.2;
-      this.driftVelocities[i * 3] = (Math.random() - 0.5) * AMBIENT_DRIFT;
-      this.driftVelocities[i * 3 + 1] = (Math.random() - 0.5) * AMBIENT_DRIFT;
-      this.driftVelocities[i * 3 + 2] = (Math.random() - 0.5) * AMBIENT_DRIFT;
+      this.velocities[i * 3] = (Math.random() - 0.5) * AMBIENT_DRIFT;
+      this.velocities[i * 3 + 1] = (Math.random() - 0.5) * AMBIENT_DRIFT;
+      this.velocities[i * 3 + 2] = (Math.random() - 0.5) * AMBIENT_DRIFT;
+
+      this.sparkleAmp[i] = 0.15 + Math.random() * 0.4;
     }
 
     this.geometry = new THREE.BufferGeometry();
@@ -97,15 +102,36 @@ export class ParticleField {
     scene.add(this.object);
   }
 
+  public startBurst(origin: THREE.Vector3 = new THREE.Vector3(0, 0, 0)): void {
+    this.mode = 'burst';
+    this.material.uniforms.uIntensity.value = 1.0;
+    for (let i = 0; i < this.count; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const speed = 2.5 + Math.random() * 5.5;
+      this.velocities[i * 3] = Math.sin(phi) * Math.cos(theta) * speed;
+      this.velocities[i * 3 + 1] = Math.sin(phi) * Math.sin(theta) * speed;
+      this.velocities[i * 3 + 2] = Math.cos(phi) * speed;
+      this.positions[i * 3] = origin.x + (Math.random() - 0.5) * 0.35;
+      this.positions[i * 3 + 1] = origin.y + (Math.random() - 0.5) * 0.35;
+      this.positions[i * 3 + 2] = origin.z + (Math.random() - 0.5) * 0.35;
+    }
+  }
+
   public startSwirl(): void {
     this.mode = 'swirl';
     this.material.uniforms.uIntensity.value = 1.0;
     for (let i = 0; i < this.count; i++) {
-      this.orbitRadius[i] = 0.25 + Math.random() * 0.6;
-      this.orbitAngle[i] = Math.random() * Math.PI * 2;
-      this.orbitSpeed[i] = 1.0 + Math.random() * 2.2;
-      this.orbitY[i] = -0.3 + Math.random() * 0.8;
-      this.orbitRise[i] = 0.85 + Math.random() * 0.9;
+      const i3 = i * 3;
+      const x = this.positions[i3];
+      const z = this.positions[i3 + 2];
+      const y = this.positions[i3 + 1];
+      const r = Math.hypot(x, z);
+      this.orbitRadius[i] = Math.max(0.3, r);
+      this.orbitAngle[i] = Math.atan2(z, x);
+      this.orbitSpeed[i] = 0.5 + Math.random() * 1.1;
+      this.orbitY[i] = y;
+      this.orbitRise[i] = 0.4 + Math.random() * 0.6;
     }
   }
 
@@ -116,6 +142,11 @@ export class ParticleField {
     this.targets.set(positions);
     this.mode = 'target';
     this.material.uniforms.uIntensity.value = 1.0;
+    for (let i = 0; i < this.count; i++) {
+      this.velocities[i * 3] = (Math.random() - 0.5) * 0.4;
+      this.velocities[i * 3 + 1] = (Math.random() - 0.5) * 0.4;
+      this.velocities[i * 3 + 2] = (Math.random() - 0.5) * 0.4;
+    }
   }
 
   public show(): void {
@@ -135,20 +166,31 @@ export class ParticleField {
     for (let i = 0; i < this.count; i++) {
       const i3 = i * 3;
       if (this.mode === 'ambient') {
-        this.positions[i3] += this.driftVelocities[i3] * dt;
-        this.positions[i3 + 1] += this.driftVelocities[i3 + 1] * dt;
-        this.positions[i3 + 2] += this.driftVelocities[i3 + 2] * dt;
+        this.positions[i3] += this.velocities[i3] * dt;
+        this.positions[i3 + 1] += this.velocities[i3 + 1] * dt;
+        this.positions[i3 + 2] += this.velocities[i3 + 2] * dt;
+      } else if (this.mode === 'burst') {
+        this.positions[i3] += this.velocities[i3] * dt;
+        this.positions[i3 + 1] += this.velocities[i3 + 1] * dt;
+        this.positions[i3 + 2] += this.velocities[i3 + 2] * dt;
+        this.velocities[i3] *= BURST_DAMPING;
+        this.velocities[i3 + 1] *= BURST_DAMPING;
+        this.velocities[i3 + 2] *= BURST_DAMPING;
       } else if (this.mode === 'swirl') {
         this.orbitAngle[i] += this.orbitSpeed[i] * dt;
         this.orbitY[i] = Math.min(SWIRL_MAX_Y, this.orbitY[i] + this.orbitRise[i] * dt);
         const yNorm = Math.max(0, this.orbitY[i]) / SWIRL_MAX_Y;
-        const r = this.orbitRadius[i] + yNorm * 2.5;
+        const r = this.orbitRadius[i] * (1 - yNorm * 0.4) + yNorm * 1.8;
         this.positions[i3] = Math.cos(this.orbitAngle[i]) * r;
         this.positions[i3 + 1] = this.orbitY[i];
         this.positions[i3 + 2] = Math.sin(this.orbitAngle[i]) * r;
       } else {
         const particleK = k * this.kScales[i];
         const blend = easing ? easing(Math.min(1, dt * particleK)) : 1 - Math.exp(-particleK * dt);
+        const sparkleStrength = this.sparkleAmp[i] * 0.08;
+        this.positions[i3] += this.velocities[i3] * dt * sparkleStrength;
+        this.positions[i3 + 1] += this.velocities[i3 + 1] * dt * sparkleStrength;
+        this.positions[i3 + 2] += this.velocities[i3 + 2] * dt * sparkleStrength;
         this.positions[i3] += (this.targets[i3] - this.positions[i3]) * blend;
         this.positions[i3 + 1] += (this.targets[i3 + 1] - this.positions[i3 + 1]) * blend;
         this.positions[i3 + 2] += (this.targets[i3 + 2] - this.positions[i3 + 2]) * blend;

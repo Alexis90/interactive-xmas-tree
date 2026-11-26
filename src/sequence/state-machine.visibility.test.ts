@@ -15,12 +15,12 @@ describe('wireVisibilityToPhase', () => {
     document.dispatchEvent(new Event('visibilitychange'));
 
     vi.advanceTimersByTime(60_000);
-    expect(m.current()).toBe('tornado');
+    expect(m.current()).toBe('burst');
 
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
     document.dispatchEvent(new Event('visibilitychange'));
 
-    vi.advanceTimersByTime(3700);
+    vi.advanceTimersByTime(2400);
     expect(m.current()).toBe('text');
 
     unwire();

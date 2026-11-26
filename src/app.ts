@@ -16,7 +16,7 @@ import type { GestureHandle } from './gestures/gesture-controller';
 
 const POLAROID_ANCHOR_COUNT = 40;
 const TEXT_BOUNDS = { width: 8.5, height: 1.8 };
-const TEXT_Y_OFFSET = 3.0;
+const TEXT_Y_OFFSET = 3.2;
 
 export class App {
   private runtime: SceneRuntime;
@@ -112,6 +112,16 @@ export class App {
   }
 
   private wirePhases(): void {
+    this.phase.onEnter('burst', () => {
+      this.particles.startBurst(this.envelope.getCenter());
+      this.audio.play('whoosh');
+      void this.envelope.fadeOut();
+    });
+    this.phase.onEnter('text', () => {
+      const pts = sampleTextPoints(this.config.greetingText, this.particles.count, TEXT_BOUNDS);
+      for (let i = 1; i < pts.length; i += 3) pts[i] += TEXT_Y_OFFSET;
+      this.particles.setTargets(pts);
+    });
     this.phase.onEnter('tornado', () => {
       this.particles.startSwirl();
       this.audio.play('whoosh');
@@ -119,12 +129,6 @@ export class App {
     });
     this.phase.onEnter('tree', () => {
       this.particles.setTargets(sampleTreePoints(this.particles.count));
-      void this.envelope.fadeOut();
-    });
-    this.phase.onEnter('text', () => {
-      const pts = sampleTextPoints(this.config.greetingText, this.particles.count, TEXT_BOUNDS);
-      for (let i = 1; i < pts.length; i += 3) pts[i] += TEXT_Y_OFFSET;
-      this.particles.setTargets(pts);
     });
     this.phase.onEnter('photos', () => {
       this.polaroids.attach();

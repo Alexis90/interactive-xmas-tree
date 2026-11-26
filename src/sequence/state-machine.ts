@@ -1,15 +1,16 @@
-export type Phase = 'envelope' | 'tornado' | 'text' | 'tree' | 'photos' | 'explore';
+export type Phase = 'envelope' | 'burst' | 'text' | 'tornado' | 'tree' | 'photos' | 'explore';
 
 export const PHASE_DURATIONS: Record<Phase, number | null> = {
   envelope: null,
-  tornado: 4000,
-  text: 5500,
+  burst: 2800,
+  text: 7000,
+  tornado: 3200,
   tree: 2200,
   photos: 1500,
   explore: null,
 };
 
-const PHASE_ORDER: Phase[] = ['envelope', 'tornado', 'text', 'tree', 'photos', 'explore'];
+const PHASE_ORDER: Phase[] = ['envelope', 'burst', 'text', 'tornado', 'tree', 'photos', 'explore'];
 
 type Listener = () => void;
 

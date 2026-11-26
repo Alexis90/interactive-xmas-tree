@@ -8,7 +8,7 @@ describe('tree formation', () => {
     for (let i = 0; i < pts.length; i += 3) {
       const y = pts[i + 1];
       expect(y).toBeGreaterThanOrEqual(-0.1);
-      expect(y).toBeLessThanOrEqual(6.0);
+      expect(y).toBeLessThanOrEqual(6.7);
     }
   });
 

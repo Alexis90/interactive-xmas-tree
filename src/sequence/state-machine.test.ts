@@ -8,19 +8,19 @@ describe('PhaseMachine', () => {
     expect(m.current()).toBe('envelope');
   });
 
-  it('advance() moves envelope → tornado', () => {
+  it('advance() moves envelope → burst', () => {
     const m = new PhaseMachine();
     m.start();
     m.advance();
-    expect(m.current()).toBe('tornado');
+    expect(m.current()).toBe('burst');
   });
 
-  it('auto-advances tornado after its duration', () => {
+  it('auto-advances burst after its duration', () => {
     vi.useFakeTimers();
     const m = new PhaseMachine();
     m.start();
     m.advance();
-    vi.advanceTimersByTime(4100);
+    vi.advanceTimersByTime(2900);
     expect(m.current()).toBe('text');
     vi.useRealTimers();
   });
@@ -30,12 +30,12 @@ describe('PhaseMachine', () => {
     const m = new PhaseMachine();
     m.start();
     m.advance();
-    vi.advanceTimersByTime(1500);
+    vi.advanceTimersByTime(1000);
     m.pause();
     vi.advanceTimersByTime(10_000);
-    expect(m.current()).toBe('tornado');
+    expect(m.current()).toBe('burst');
     m.resume();
-    vi.advanceTimersByTime(2700);
+    vi.advanceTimersByTime(1900);
     expect(m.current()).toBe('text');
     vi.useRealTimers();
   });
@@ -43,9 +43,9 @@ describe('PhaseMachine', () => {
   it('onEnter fires with the matching phase', () => {
     const m = new PhaseMachine();
     const seen: string[] = [];
-    m.onEnter('tornado', () => seen.push('tornado'));
+    m.onEnter('burst', () => seen.push('burst'));
     m.start();
     m.advance();
-    expect(seen).toEqual(['tornado']);
+    expect(seen).toEqual(['burst']);
   });
 });
