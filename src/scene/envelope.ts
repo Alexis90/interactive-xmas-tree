@@ -14,24 +14,22 @@ function easeInOutSine(t: number): number {
 
 export type OpenListener = () => void;
 
-const BODY_WIDTH = 3.0;
-const BODY_HEIGHT = 2.05;
-const BODY_DEPTH = 0.08;
-const TRIM_THICKNESS = 0.04;
-const TRIM_DEPTH = 0.09;
+const BODY_WIDTH = 1.9;
+const BODY_HEIGHT = 1.28;
+const BODY_DEPTH = 0.06;
 
-function buildTrim(w: number, h: number, mat: THREE.Material): THREE.Group {
-  const group = new THREE.Group();
-  const top = new THREE.Mesh(new THREE.BoxGeometry(w, TRIM_THICKNESS, TRIM_DEPTH), mat);
-  top.position.set(0, h / 2 - TRIM_THICKNESS / 2, 0);
-  const bot = new THREE.Mesh(new THREE.BoxGeometry(w, TRIM_THICKNESS, TRIM_DEPTH), mat);
-  bot.position.set(0, -h / 2 + TRIM_THICKNESS / 2, 0);
-  const left = new THREE.Mesh(new THREE.BoxGeometry(TRIM_THICKNESS, h, TRIM_DEPTH), mat);
-  left.position.set(-w / 2 + TRIM_THICKNESS / 2, 0, 0);
-  const right = new THREE.Mesh(new THREE.BoxGeometry(TRIM_THICKNESS, h, TRIM_DEPTH), mat);
-  right.position.set(w / 2 - TRIM_THICKNESS / 2, 0, 0);
-  group.add(top, bot, left, right);
-  return group;
+function makeStarShape(outer: number, inner: number, points: number): THREE.Shape {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < points * 2; i++) {
+    const r = i % 2 === 0 ? outer : inner;
+    const a = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2;
+    const x = Math.cos(a) * r;
+    const y = Math.sin(a) * r;
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  shape.closePath();
+  return shape;
 }
 
 export class Envelope {
@@ -42,7 +40,7 @@ export class Envelope {
   private flapPlane: THREE.Mesh;
   private seal: THREE.Group;
   private sealDisc: THREE.Mesh;
-  private sealEmboss: THREE.Mesh;
+  private sealStar: THREE.Mesh;
   private openListeners: Set<OpenListener> = new Set();
   private opening = false;
   private opened = false;
@@ -54,52 +52,35 @@ export class Envelope {
     this.object = new THREE.Group();
 
     const bodyGeo = new THREE.BoxGeometry(BODY_WIDTH, BODY_HEIGHT, BODY_DEPTH);
-    const bodyMat = this.makeMat(PALETTE.champagne, 0.55, 0.05);
+    const bodyMat = this.makeMat(PALETTE.emerald, 0.55, 0.12);
     this.body = new THREE.Mesh(bodyGeo, bodyMat);
     this.object.add(this.body);
 
-    const goldMat = this.makeMat(PALETTE.gold, 0.3, 0.7);
-    const bodyTrim = buildTrim(BODY_WIDTH, BODY_HEIGHT, goldMat);
-    bodyTrim.position.z = BODY_DEPTH / 2;
-    this.object.add(bodyTrim);
-
-    const foldLinesMat = this.makeMat(PALETTE.gold, 0.45, 0.5);
-    const foldAngle = Math.atan2(BODY_HEIGHT / 2, BODY_WIDTH / 2);
-    const foldLen = Math.hypot(BODY_WIDTH / 2, BODY_HEIGHT / 2) * 2;
-    const foldGeo = new THREE.BoxGeometry(foldLen, 0.012, 0.01);
-    const foldA = new THREE.Mesh(foldGeo, foldLinesMat);
-    foldA.position.z = BODY_DEPTH / 2 + 0.001;
-    foldA.rotation.z = foldAngle;
-    const foldB = new THREE.Mesh(foldGeo, foldLinesMat);
-    foldB.position.z = BODY_DEPTH / 2 + 0.001;
-    foldB.rotation.z = -foldAngle;
-    this.object.add(foldA, foldB);
-
-    const flapHeight = BODY_HEIGHT * 0.52;
+    const flapHeight = BODY_HEIGHT * 0.55;
     const flapGeo = new THREE.PlaneGeometry(BODY_WIDTH, flapHeight);
-    const flapOuterMat = this.makeMat(PALETTE.ivory, 0.5, 0.05);
-    const flapInnerMat = this.makeMat(PALETTE.emerald, 0.45, 0.1);
-    this.flapPlane = new THREE.Mesh(flapGeo, flapOuterMat);
+    const flapMat = this.makeMat(PALETTE.emerald, 0.5, 0.12);
+    this.flapPlane = new THREE.Mesh(flapGeo, flapMat);
     this.flapPlane.position.set(0, -flapHeight / 2, 0);
-    const flapInner = new THREE.Mesh(flapGeo, flapInnerMat);
+    const flapInner = new THREE.Mesh(flapGeo.clone(), this.makeMat(PALETTE.ivory, 0.5, 0.05));
     flapInner.position.set(0, -flapHeight / 2, -0.002);
     flapInner.rotation.y = Math.PI;
     this.flap = new THREE.Group();
-    this.flap.position.set(0, BODY_HEIGHT / 2, BODY_DEPTH / 2 + 0.005);
+    this.flap.position.set(0, BODY_HEIGHT / 2, BODY_DEPTH / 2 + 0.003);
     this.flap.add(this.flapPlane, flapInner);
     this.object.add(this.flap);
 
     this.seal = new THREE.Group();
-    const sealDiscGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.05, 32);
-    const sealMat = this.makeMat(PALETTE.gold, 0.25, 0.75);
-    this.sealDisc = new THREE.Mesh(sealDiscGeo, sealMat);
+    const discGeo = new THREE.CylinderGeometry(0.19, 0.2, 0.05, 48);
+    const sealMat = this.makeMat(PALETTE.gold, 0.22, 0.85);
+    this.sealDisc = new THREE.Mesh(discGeo, sealMat);
     this.sealDisc.rotation.x = Math.PI / 2;
-    const sealEmbossGeo = new THREE.CylinderGeometry(0.11, 0.14, 0.03, 6);
-    this.sealEmboss = new THREE.Mesh(sealEmbossGeo, sealMat);
-    this.sealEmboss.rotation.x = Math.PI / 2;
-    this.sealEmboss.position.z = 0.04;
-    this.seal.add(this.sealDisc, this.sealEmboss);
-    this.seal.position.set(0, -0.05, BODY_DEPTH / 2 + 0.03);
+
+    const starShape = makeStarShape(0.11, 0.045, 5);
+    const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.025, bevelEnabled: false });
+    this.sealStar = new THREE.Mesh(starGeo, sealMat);
+    this.sealStar.position.z = 0.03;
+    this.seal.add(this.sealDisc, this.sealStar);
+    this.seal.position.set(0, -0.04, BODY_DEPTH / 2 + 0.03);
     this.object.add(this.seal);
 
     this.object.position.set(0, 0, -12);
@@ -142,7 +123,7 @@ export class Envelope {
     for (const cb of this.openListeners) cb();
     const startRot = 0;
     const endRot = -Math.PI * 0.95;
-    const sealMats = [this.sealDisc.material as THREE.MeshStandardMaterial, this.sealEmboss.material as THREE.MeshStandardMaterial];
+    const sealMats = [this.sealDisc.material as THREE.MeshStandardMaterial, this.sealStar.material as THREE.MeshStandardMaterial];
     return this.tween(OPEN_MS, (t) => {
       const e = easeInOutSine(t);
       this.flap.rotation.x = startRot + (endRot - startRot) * e;
@@ -164,7 +145,7 @@ export class Envelope {
       for (let i = 0; i < this.materials.length; i++) {
         this.materials[i].opacity = startOps[i] * (1 - e);
       }
-      this.object.scale.setScalar((0.7 + 0.3) * (1 - 0.3 * e));
+      this.object.scale.setScalar(1 - 0.3 * e);
     }).then(() => {
       this.object.visible = false;
     });

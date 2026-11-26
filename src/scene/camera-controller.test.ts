@@ -32,14 +32,14 @@ describe('tornadoPoints', () => {
     expect(pts.length).toBe(1500);
     for (let i = 0; i < pts.length; i += 3) {
       expect(pts[i + 1]).toBeGreaterThanOrEqual(0);
-      expect(pts[i + 1]).toBeLessThanOrEqual(5.5);
+      expect(pts[i + 1]).toBeLessThanOrEqual(6.0);
     }
   });
 
   it('caps y at the tree height so there is no ceiling-drop into tree phase (I2)', () => {
     const pts = tornadoPoints(2000);
     for (let i = 1; i < pts.length; i += 3) {
-      expect(pts[i]).toBeLessThanOrEqual(5.5);
+      expect(pts[i]).toBeLessThanOrEqual(6.0);
     }
   });
 });

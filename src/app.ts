@@ -6,7 +6,6 @@ import { ParticleField } from './scene/particles';
 import { Envelope } from './scene/envelope';
 import { CameraController } from './scene/camera-controller';
 import { Polaroids } from './scene/polaroids';
-import { tornadoPoints } from './scene/tornado';
 import { sampleTreePoints, generateBranchAnchors } from './scene/tree-formation';
 import { sampleTextPoints } from './scene/text-formation';
 import { detectDeviceTier, particleBudget } from './utils/device-tier';
@@ -102,17 +101,19 @@ export class App {
   }
 
   private addLights(): void {
-    const ambient = new THREE.AmbientLight(0xffffff, 0.3);
-    const star = new THREE.PointLight(0xffe7a0, 2.5, 12);
-    star.position.set(0, 4.5, 0);
+    const ambient = new THREE.AmbientLight(0xffffff, 0.55);
+    const envelopeKey = new THREE.DirectionalLight(0xfff2d4, 0.9);
+    envelopeKey.position.set(0.5, 1, 4);
+    const star = new THREE.PointLight(0xffe7a0, 2.5, 14);
+    star.position.set(0, 5.5, 0);
     const rim = new THREE.DirectionalLight(0x7ab0c8, 0.4);
     rim.position.set(-3, 2, -5);
-    this.runtime.scene.add(ambient, star, rim);
+    this.runtime.scene.add(ambient, envelopeKey, star, rim);
   }
 
   private wirePhases(): void {
     this.phase.onEnter('tornado', () => {
-      this.particles.setTargets(tornadoPoints(this.particles.count));
+      this.particles.startSwirl();
       this.audio.play('whoosh');
       void this.cameraController.playIntroPullback();
     });

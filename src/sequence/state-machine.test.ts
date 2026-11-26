@@ -20,7 +20,7 @@ describe('PhaseMachine', () => {
     const m = new PhaseMachine();
     m.start();
     m.advance();
-    vi.advanceTimersByTime(4500);
+    vi.advanceTimersByTime(4100);
     expect(m.current()).toBe('text');
     vi.useRealTimers();
   });
@@ -35,7 +35,7 @@ describe('PhaseMachine', () => {
     vi.advanceTimersByTime(10_000);
     expect(m.current()).toBe('tornado');
     m.resume();
-    vi.advanceTimersByTime(3100);
+    vi.advanceTimersByTime(2700);
     expect(m.current()).toBe('text');
     vi.useRealTimers();
   });
