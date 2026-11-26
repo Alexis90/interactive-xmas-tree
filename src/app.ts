@@ -10,6 +10,7 @@ import { sampleTreePoints, generateBranchAnchors } from './scene/tree-formation'
 import { sampleTextPoints } from './scene/text-formation';
 import { detectDeviceTier, particleBudget } from './utils/device-tier';
 import type { ChristmasTreeConfig } from './config';
+import type { GestureHandle } from './gestures/gesture-controller';
 
 const POLAROID_ANCHOR_COUNT = 40;
 const TEXT_BOUNDS = { width: 6, height: 1.2 };
@@ -29,6 +30,7 @@ export class App {
   private pointer = new THREE.Vector2();
   private hostElement: HTMLElement;
   private canvas: HTMLCanvasElement | null;
+  private gestureHandle: GestureHandle | null = null;
 
   constructor(host: HTMLElement, config: ChristmasTreeConfig) {
     this.config = config;
@@ -70,6 +72,14 @@ export class App {
     this.runtime.start();
     this.phase.start();
     void this.envelope.playEntrance();
+    if (this.config.gestures) void this.maybeEnableGestures();
+  }
+
+  private async maybeEnableGestures(): Promise<void> {
+    const { loadGestureController } = await import('./gestures/gesture-controller');
+    this.gestureHandle = await loadGestureController(() => {
+      if (this.phase.current() === 'envelope') this.openEnvelope();
+    });
   }
 
   public openEnvelope(): void {
@@ -149,6 +159,7 @@ export class App {
     if (this.keyHandler && typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.keyHandler);
     }
+    this.gestureHandle?.dispose();
     this.unsubFrame?.();
     this.envelope.dispose();
     this.particles.dispose();
