@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
-const PULLBACK_MS = 4500;
+const PULLBACK_MS = 3000;
 
 function easeInOutQuint(t: number): number {
   return t < 0.5 ? 16 * t * t * t * t * t : 1 - Math.pow(-2 * t + 2, 5) / 2;
@@ -20,9 +20,9 @@ export class CameraController {
 
   public playIntroPullback(): Promise<void> {
     const start = this.camera.position.clone();
-    const end = new THREE.Vector3(0, 3.0, 13);
+    const end = new THREE.Vector3(0, 3.6, 10.5);
     const startTarget = new THREE.Vector3(0, 0, 0);
-    const endTarget = new THREE.Vector3(0, 3.0, 0);
+    const endTarget = new THREE.Vector3(0, 3.6, 0);
     const currentTarget = new THREE.Vector3();
     return new Promise((resolve) => {
       const started = Date.now();
@@ -52,8 +52,8 @@ export class CameraController {
     this.orbit.autoRotate = true;
     this.orbit.autoRotateSpeed = 0.25;
     this.orbit.minDistance = 7;
-    this.orbit.maxDistance = 22;
-    this.orbit.target.set(0, 3.0, 0);
+    this.orbit.maxDistance = 24;
+    this.orbit.target.set(0, 3.6, 0);
     this.orbit.update();
   }
 

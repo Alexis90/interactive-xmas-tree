@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-const TREE_HEIGHT = 6.5;
-const BASE_RADIUS = 3.2;
+const TREE_HEIGHT = 7.6;
+const BASE_RADIUS = 3.5;
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 function mulberry32(seed: number): () => number {

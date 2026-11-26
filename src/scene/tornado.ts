@@ -1,4 +1,4 @@
-const TORNADO_MAX_Y = 5.8;
+const TORNADO_MAX_Y = 7.6;
 
 export function tornadoPoints(count: number): Float32Array {
   const out = new Float32Array(count * 3);

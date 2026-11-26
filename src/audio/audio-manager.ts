@@ -54,8 +54,9 @@ export class AudioManager {
     this.muted = muted;
     if (muted) {
       this.stopMusic();
-    } else if (this.unlocked && this.autoplayMusic) {
-      this.startMusic();
+    } else {
+      this.unlocked = true;
+      if (this.autoplayMusic) this.startMusic();
     }
   }
 

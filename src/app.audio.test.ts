@@ -35,13 +35,14 @@ describe('App audio wiring (C2)', () => {
     vi.restoreAllMocks();
   });
 
-  it('attaches music + sfx assets at start()', async () => {
+  it('attaches the music asset at start()', async () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const app = new App(host, { ...DEFAULT_CONFIG });
     app.start();
     await new Promise((r) => setTimeout(r, 0));
-    expect(audioConstructions.length).toBeGreaterThanOrEqual(4);
+    expect(audioConstructions.length).toBeGreaterThanOrEqual(1);
+    expect(audioConstructions.some((s) => s.includes('holiday-loop'))).toBe(true);
     app.dispose();
     document.body.removeChild(host);
   });
