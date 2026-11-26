@@ -20,9 +20,9 @@ export class CameraController {
 
   public playIntroPullback(): Promise<void> {
     const start = this.camera.position.clone();
-    const end = new THREE.Vector3(0, 2.2, 9.5);
+    const end = new THREE.Vector3(0, 2.8, 11.5);
     const startTarget = new THREE.Vector3(0, 0, 0);
-    const endTarget = new THREE.Vector3(0, 2, 0);
+    const endTarget = new THREE.Vector3(0, 2.6, 0);
     const currentTarget = new THREE.Vector3();
     return new Promise((resolve) => {
       const started = Date.now();
@@ -51,9 +51,9 @@ export class CameraController {
     this.orbit.dampingFactor = 0.08;
     this.orbit.autoRotate = true;
     this.orbit.autoRotateSpeed = 0.25;
-    this.orbit.minDistance = 5;
-    this.orbit.maxDistance = 16;
-    this.orbit.target.set(0, 2, 0);
+    this.orbit.minDistance = 6;
+    this.orbit.maxDistance = 20;
+    this.orbit.target.set(0, 2.6, 0);
     this.orbit.update();
   }
 

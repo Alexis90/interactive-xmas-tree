@@ -16,8 +16,8 @@ import type { ChristmasTreeConfig } from './config';
 import type { GestureHandle } from './gestures/gesture-controller';
 
 const POLAROID_ANCHOR_COUNT = 40;
-const TEXT_BOUNDS = { width: 7.5, height: 1.6 };
-const TEXT_Y_OFFSET = 2.4;
+const TEXT_BOUNDS = { width: 8.5, height: 1.8 };
+const TEXT_Y_OFFSET = 3.0;
 
 export class App {
   private runtime: SceneRuntime;
@@ -50,8 +50,7 @@ export class App {
       typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches,
     );
     const budget = particleBudget(tier);
-    const particleCount = Math.floor((budget.min + budget.max) / 2);
-    this.particles = new ParticleField(this.runtime.scene, particleCount);
+    this.particles = new ParticleField(this.runtime.scene, budget.max);
 
     this.envelope = new Envelope(this.runtime.scene);
     this.cameraController = new CameraController(
@@ -114,17 +113,17 @@ export class App {
   private wirePhases(): void {
     this.phase.onEnter('tornado', () => {
       this.particles.setTargets(tornadoPoints(this.particles.count));
-      this.particles.show();
       this.audio.play('whoosh');
       void this.cameraController.playIntroPullback();
+    });
+    this.phase.onEnter('tree', () => {
+      this.particles.setTargets(sampleTreePoints(this.particles.count));
+      void this.envelope.fadeOut();
     });
     this.phase.onEnter('text', () => {
       const pts = sampleTextPoints(this.config.greetingText, this.particles.count, TEXT_BOUNDS);
       for (let i = 1; i < pts.length; i += 3) pts[i] += TEXT_Y_OFFSET;
       this.particles.setTargets(pts);
-    });
-    this.phase.onEnter('tree', () => {
-      this.particles.setTargets(sampleTreePoints(this.particles.count));
     });
     this.phase.onEnter('photos', () => {
       this.polaroids.attach();

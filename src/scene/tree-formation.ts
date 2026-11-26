@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-const TREE_HEIGHT = 4.0;
-const BASE_RADIUS = 2.0;
+const TREE_HEIGHT = 5.4;
+const BASE_RADIUS = 2.6;
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 function mulberry32(seed: number): () => number {
@@ -16,7 +16,14 @@ function mulberry32(seed: number): () => number {
 }
 
 function coneRadius(y: number): number {
-  return BASE_RADIUS * (1 - y / TREE_HEIGHT);
+  const t = y / TREE_HEIGHT;
+  const linearTaper = 1 - t;
+  const bulge = 1 + 0.18 * Math.sin(t * Math.PI * 3);
+  return BASE_RADIUS * linearTaper * bulge;
+}
+
+export function getTreeDimensions(): { height: number; radius: number } {
+  return { height: TREE_HEIGHT, radius: BASE_RADIUS };
 }
 
 export function sampleTreePoints(pointCount: number): Float32Array {
@@ -24,13 +31,14 @@ export function sampleTreePoints(pointCount: number): Float32Array {
   const out = new Float32Array(pointCount * 3);
   for (let i = 0; i < pointCount; i++) {
     const u = rand();
-    const y = TREE_HEIGHT * (1 - Math.pow(1 - u, 1.5));
+    const y = TREE_HEIGHT * (1 - Math.pow(1 - u, 1.4));
     const rMax = coneRadius(y);
     const r = Math.sqrt(rand()) * rMax;
     const theta = rand() * Math.PI * 2;
-    out[i * 3] = Math.cos(theta) * r;
+    const jitter = (rand() - 0.5) * 0.08;
+    out[i * 3] = Math.cos(theta) * r + jitter;
     out[i * 3 + 1] = y;
-    out[i * 3 + 2] = Math.sin(theta) * r;
+    out[i * 3 + 2] = Math.sin(theta) * r + jitter;
   }
   return out;
 }
@@ -39,8 +47,8 @@ export function generateBranchAnchors(count: number): THREE.Vector3[] {
   const anchors: THREE.Vector3[] = [];
   for (let i = 0; i < count; i++) {
     const t = (i + 0.5) / count;
-    const y = 0.4 + t * (TREE_HEIGHT - 0.9);
-    const rSurface = coneRadius(y) * 0.95;
+    const y = 0.5 + t * (TREE_HEIGHT - 1.2);
+    const rSurface = coneRadius(y) * 0.92;
     const theta = i * GOLDEN_ANGLE;
     anchors.push(new THREE.Vector3(Math.cos(theta) * rSurface, y, Math.sin(theta) * rSurface));
   }
