@@ -61,17 +61,42 @@ function buildPolaroidMesh(texture: THREE.Texture, index: number): THREE.Group {
   return group;
 }
 
+const SELECT_TWEEN_MS = 600;
+
+type Tween = (t: number) => number;
+const easeInOutCubic: Tween = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+function tweenValue(durationMs: number, step: (t: number) => void): Promise<void> {
+  return new Promise((resolve) => {
+    const started = Date.now();
+    const tick = (): void => {
+      const elapsed = Date.now() - started;
+      const t = Math.min(1, elapsed / durationMs);
+      step(easeInOutCubic(t));
+      if (t >= 1) resolve();
+      else setTimeout(tick, 16);
+    };
+    tick();
+  });
+}
+
+interface SelectionState {
+  index: number;
+  startPos: THREE.Vector3;
+  startScale: THREE.Vector3;
+}
+
 export class Polaroids {
   public readonly object: THREE.Group = new THREE.Group();
   private urls: string[];
   private anchors: THREE.Vector3[];
-  private scene: THREE.Scene;
   private groups: THREE.Group[] = [];
   private textures: THREE.Texture[] = [];
   private raycaster = new THREE.Raycaster();
+  private selection: SelectionState | null = null;
+  private dimmableMaterials: THREE.Material[] = [];
 
   constructor(scene: THREE.Scene, urls: string[], anchors: THREE.Vector3[]) {
-    this.scene = scene;
     this.urls = urls.slice(0, anchors.length);
     this.anchors = anchors;
     scene.add(this.object);
@@ -87,6 +112,83 @@ export class Polaroids {
       mesh.position.copy(this.anchors[i]);
       this.object.add(mesh);
       this.groups.push(mesh);
+      mesh.traverse((obj) => {
+        const m = (obj as THREE.Mesh).material as THREE.Material | undefined;
+        if (m && (m as THREE.MeshBasicMaterial).transparent !== undefined) {
+          (m as THREE.MeshBasicMaterial).transparent = true;
+          this.dimmableMaterials.push(m);
+        }
+      });
+    }
+  }
+
+  public hasSelection(): boolean {
+    return this.selection !== null;
+  }
+
+  public async select(index: number, camera: THREE.Camera): Promise<void> {
+    if (this.selection) return;
+    const group = this.groups[index];
+    if (!group) return;
+
+    const startPos = group.position.clone();
+    const startScale = group.scale.clone();
+    this.selection = { index, startPos, startScale };
+
+    const persp = camera as THREE.PerspectiveCamera;
+    const near = persp.near ?? 0.1;
+    const distance = Math.max(near * 2, 1.2);
+    const camWorldPos = new THREE.Vector3();
+    camera.getWorldPosition(camWorldPos);
+    const camDir = new THREE.Vector3();
+    camera.getWorldDirection(camDir);
+    const targetPos = camWorldPos.clone().add(camDir.multiplyScalar(distance));
+
+    const fov = (persp.fov ?? 60) * (Math.PI / 180);
+    const viewHeight = 2 * Math.tan(fov / 2) * distance;
+    const polaroidHeight = 1.25;
+    const scaleFactor = (viewHeight * 0.9) / polaroidHeight;
+    const targetScale = new THREE.Vector3(scaleFactor, scaleFactor, scaleFactor);
+
+    this.dimOthers(index, 0.3);
+
+    await tweenValue(SELECT_TWEEN_MS, (e) => {
+      group.position.lerpVectors(startPos, targetPos, e);
+      group.scale.lerpVectors(startScale, targetScale, e);
+    });
+  }
+
+  public async deselect(): Promise<void> {
+    const sel = this.selection;
+    if (!sel) return;
+    const group = this.groups[sel.index];
+    if (!group) {
+      this.selection = null;
+      return;
+    }
+    const fromPos = group.position.clone();
+    const fromScale = group.scale.clone();
+    await tweenValue(SELECT_TWEEN_MS, (e) => {
+      group.position.lerpVectors(fromPos, sel.startPos, e);
+      group.scale.lerpVectors(fromScale, sel.startScale, e);
+    });
+    this.restoreOthers();
+    this.selection = null;
+  }
+
+  private dimOthers(exceptIndex: number, opacity: number): void {
+    for (let i = 0; i < this.groups.length; i++) {
+      if (i === exceptIndex) continue;
+      this.groups[i].traverse((obj) => {
+        const m = (obj as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+        if (m) m.opacity = opacity;
+      });
+    }
+  }
+
+  private restoreOthers(): void {
+    for (const mat of this.dimmableMaterials) {
+      (mat as THREE.MeshBasicMaterial).opacity = 1;
     }
   }
 

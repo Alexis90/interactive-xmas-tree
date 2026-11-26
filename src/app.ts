@@ -4,9 +4,16 @@ import { PhaseMachine } from './sequence/state-machine';
 import { ParticleField } from './scene/particles';
 import { Envelope } from './scene/envelope';
 import { CameraController } from './scene/camera-controller';
+import { Polaroids } from './scene/polaroids';
 import { tornadoPoints } from './scene/tornado';
+import { sampleTreePoints, generateBranchAnchors } from './scene/tree-formation';
+import { sampleTextPoints } from './scene/text-formation';
 import { detectDeviceTier, particleBudget } from './utils/device-tier';
 import type { ChristmasTreeConfig } from './config';
+
+const POLAROID_ANCHOR_COUNT = 40;
+const TEXT_BOUNDS = { width: 6, height: 1.2 };
+const TEXT_Y_OFFSET = 2.0;
 
 export class App {
   private runtime: SceneRuntime;
@@ -14,12 +21,20 @@ export class App {
   private particles: ParticleField;
   private envelope: Envelope;
   private cameraController: CameraController;
+  private polaroids: Polaroids;
   private config: ChristmasTreeConfig;
   private unsubFrame: (() => void) | null = null;
+  private pointerHandler: ((e: PointerEvent) => void) | null = null;
+  private keyHandler: ((e: KeyboardEvent) => void) | null = null;
+  private pointer = new THREE.Vector2();
+  private hostElement: HTMLElement;
+  private canvas: HTMLCanvasElement | null;
 
   constructor(host: HTMLElement, config: ChristmasTreeConfig) {
     this.config = config;
+    this.hostElement = host;
     this.runtime = new SceneRuntime(host, {});
+    this.canvas = this.runtime.renderer?.domElement ?? null;
 
     this.addLights();
 
@@ -34,11 +49,15 @@ export class App {
     this.envelope = new Envelope(this.runtime.scene);
     this.cameraController = new CameraController(
       this.runtime.camera,
-      this.runtime.renderer?.domElement ?? host.appendChild(document.createElement('canvas')),
+      this.canvas ?? document.createElement('canvas'),
     );
+
+    const anchors = generateBranchAnchors(POLAROID_ANCHOR_COUNT);
+    this.polaroids = new Polaroids(this.runtime.scene, this.config.photos, anchors);
 
     this.phase = new PhaseMachine();
     this.wirePhases();
+    this.installInput();
   }
 
   public start(): void {
@@ -46,10 +65,15 @@ export class App {
       this.envelope.update(dt);
       this.particles.update(dt);
       this.cameraController.update();
+      this.polaroids.updateBillboard(this.runtime.camera);
     });
     this.runtime.start();
     this.phase.start();
     void this.envelope.playEntrance();
+  }
+
+  public openEnvelope(): void {
+    void this.envelope.playOpen().then(() => this.phase.advance());
   }
 
   private addLights(): void {
@@ -66,17 +90,71 @@ export class App {
       this.particles.setTargets(tornadoPoints(this.particles.count));
       void this.cameraController.playIntroPullback();
     });
+    this.phase.onEnter('text', () => {
+      const pts = sampleTextPoints(this.config.greetingText, this.particles.count, TEXT_BOUNDS);
+      for (let i = 1; i < pts.length; i += 3) pts[i] += TEXT_Y_OFFSET;
+      this.particles.setTargets(pts);
+    });
+    this.phase.onEnter('tree', () => {
+      this.particles.setTargets(sampleTreePoints(this.particles.count));
+    });
+    this.phase.onEnter('photos', () => {
+      void this.polaroids.load();
+    });
+    this.phase.onEnter('explore', () => {
+      this.cameraController.enableOrbit();
+    });
   }
 
-  public openEnvelope(): void {
-    void this.envelope.playOpen().then(() => this.phase.advance());
+  private installInput(): void {
+    if (!this.canvas) return;
+    const canvas = this.canvas;
+
+    this.pointerHandler = (e: PointerEvent): void => {
+      if (this.phase.current() === 'envelope') {
+        this.openEnvelope();
+        return;
+      }
+      if (this.phase.current() !== 'explore') return;
+      if (this.polaroids.hasSelection()) {
+        void this.polaroids.deselect().then(() => this.cameraController.resumeAutoRotate());
+        return;
+      }
+      const rect = canvas.getBoundingClientRect();
+      this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      const idx = this.polaroids.raycast(this.pointer, this.runtime.camera);
+      if (idx !== null) {
+        this.cameraController.pauseAutoRotate();
+        void this.polaroids.select(idx, this.runtime.camera);
+      }
+    };
+
+    this.keyHandler = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape' && this.polaroids.hasSelection()) {
+        void this.polaroids.deselect().then(() => this.cameraController.resumeAutoRotate());
+      }
+    };
+
+    canvas.addEventListener('pointerdown', this.pointerHandler);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('keydown', this.keyHandler);
+    }
   }
 
   public dispose(): void {
+    if (this.canvas && this.pointerHandler) {
+      this.canvas.removeEventListener('pointerdown', this.pointerHandler);
+    }
+    if (this.keyHandler && typeof window !== 'undefined') {
+      window.removeEventListener('keydown', this.keyHandler);
+    }
     this.unsubFrame?.();
     this.envelope.dispose();
     this.particles.dispose();
     this.cameraController.dispose();
+    this.polaroids.dispose();
     this.runtime.dispose();
+    void this.hostElement;
   }
 }
