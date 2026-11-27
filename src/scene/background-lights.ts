@@ -23,22 +23,27 @@ export class BackgroundLights {
   public readonly object: THREE.Points;
   private geometry: THREE.BufferGeometry;
   private material: THREE.ShaderMaterial;
+  private brightnessFrom = 1;
+  private brightnessTo = 1;
+  private brightnessStartedAt = 0;
+  private brightnessDurationMs = 0;
 
-  constructor(scene: THREE.Scene, count: number = 80) {
+  constructor(scene: THREE.Scene, count: number = 220) {
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
     const phases = new Float32Array(count);
     const freqs = new Float32Array(count);
     const sizes = new Float32Array(count);
 
+    const centerY = 3.6;
     for (let i = 0; i < count; i++) {
       const theta = Math.random() * Math.PI * 2;
-      const biasBack = Math.random() * 0.6 + 0.2;
-      const phi = Math.acos(biasBack * 2 - 1);
-      const r = 20 + Math.random() * 14;
+      const u = Math.random() * 2 - 1;
+      const phi = Math.acos(u);
+      const r = 22 + Math.random() * 14;
       positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      positions[i * 3 + 1] = -2 + Math.random() * 14;
-      positions[i * 3 + 2] = -Math.abs(r * Math.cos(theta)) - 4;
+      positions[i * 3 + 1] = centerY + r * Math.cos(phi) * 0.55;
+      positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
 
       const c = pickColor(Math.random());
       colors[i * 3] = c.r;
@@ -46,8 +51,8 @@ export class BackgroundLights {
       colors[i * 3 + 2] = c.b;
 
       phases[i] = Math.random() * Math.PI * 2;
-      freqs[i] = 0.3 + Math.random() * 1.1;
-      sizes[i] = 0.5 + Math.random() * 0.9;
+      freqs[i] = 0.9 + Math.random() * 2.2;
+      sizes[i] = 0.55 + Math.random() * 0.95;
     }
 
     this.geometry = new THREE.BufferGeometry();
@@ -66,6 +71,7 @@ export class BackgroundLights {
       uniforms: {
         uPixelRatio: { value: typeof window !== 'undefined' ? Math.min(window.devicePixelRatio, 2) : 1 },
         uTime: { value: 0 },
+        uBrightnessMul: { value: 1 },
       },
     });
 
@@ -75,6 +81,21 @@ export class BackgroundLights {
 
   public update(time: number): void {
     this.material.uniforms.uTime.value = time;
+    if (this.brightnessDurationMs > 0) {
+      const elapsed = Date.now() - this.brightnessStartedAt;
+      const t = Math.min(1, elapsed / this.brightnessDurationMs);
+      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const mul = this.brightnessFrom + (this.brightnessTo - this.brightnessFrom) * eased;
+      this.material.uniforms.uBrightnessMul.value = mul;
+      if (t >= 1) this.brightnessDurationMs = 0;
+    }
+  }
+
+  public setBrightness(target: number, durationMs: number): void {
+    this.brightnessFrom = this.material.uniforms.uBrightnessMul.value as number;
+    this.brightnessTo = target;
+    this.brightnessStartedAt = Date.now();
+    this.brightnessDurationMs = Math.max(1, durationMs);
   }
 
   public dispose(): void {

@@ -1,10 +1,15 @@
+import { GestureInterpreter, type GestureCallbacks, type TrackedHand } from './gesture-interpreter';
+
+export type { GestureCallbacks } from './gesture-interpreter';
+// Re-exported so the app pulls them in through the same lazy chunk.
+export { GestureCursor } from './gesture-cursor';
+export { DwellSelector } from './dwell-selector';
+
 export interface GestureHandle {
   dispose(): void;
 }
 
 const NOOP_HANDLE: GestureHandle = { dispose: () => {} };
-const DEBOUNCE_MS = 500;
-const PINCH_THRESHOLD = 0.06;
 
 interface HandsModule {
   Hands: new (opts: { locateFile: (file: string) => string }) => HandsInstance;
@@ -19,6 +24,7 @@ interface HandsInstance {
 
 interface HandsResults {
   multiHandLandmarks?: Array<Array<{ x: number; y: number; z: number }>>;
+  multiHandedness?: Array<{ label?: string }>;
 }
 
 async function requestCamera(): Promise<MediaStream | null> {
@@ -31,18 +37,46 @@ async function requestCamera(): Promise<MediaStream | null> {
   }
 }
 
+// MediaPipe Hands ships as a classic script that sets `window.Hands`; it cannot be
+// ESM-imported by bare specifier in the browser, so load it from the CDN on demand.
+const MEDIAPIPE_VERSION = '0.4.1675469240';
+const MEDIAPIPE_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/hands@${MEDIAPIPE_VERSION}`;
+const SCRIPT_TIMEOUT_MS = 15000;
+
+function loadScript(src: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = true;
+    script.crossOrigin = 'anonymous';
+    const timer = setTimeout(() => reject(new Error('timeout')), SCRIPT_TIMEOUT_MS);
+    script.onload = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    script.onerror = () => {
+      clearTimeout(timer);
+      reject(new Error('load failed'));
+    };
+    document.head.appendChild(script);
+  });
+}
+
 async function loadMediaPipe(): Promise<HandsModule | null> {
   try {
-    const modulePath = '@mediapipe/hands';
-    const module = (await import(/* @vite-ignore */ modulePath)) as unknown as HandsModule;
-    if (!module?.Hands) return null;
-    return module;
+    if (typeof document === 'undefined') return null;
+    const g = globalThis as unknown as { Hands?: HandsModule['Hands'] };
+    if (!g.Hands) await loadScript(`${MEDIAPIPE_BASE}/hands.js`);
+    return g.Hands ? { Hands: g.Hands } : null;
   } catch {
     return null;
   }
 }
 
-export async function loadGestureController(onPinch: () => void): Promise<GestureHandle> {
+export async function loadGestureController(
+  callbacks: GestureCallbacks | (() => void),
+): Promise<GestureHandle> {
+  const cb: GestureCallbacks = typeof callbacks === 'function' ? { onPinch: callbacks } : callbacks;
   const stream = await requestCamera();
   if (!stream) return NOOP_HANDLE;
 
@@ -66,10 +100,10 @@ export async function loadGestureController(onPinch: () => void): Promise<Gestur
   let hands: HandsInstance;
   try {
     hands = new mp.Hands({
-      locateFile: (file: string) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`,
+      locateFile: (file: string) => `${MEDIAPIPE_BASE}/${file}`,
     });
     hands.setOptions({
-      maxNumHands: 1,
+      maxNumHands: 2,
       modelComplexity: 1,
       minDetectionConfidence: 0.7,
       minTrackingConfidence: 0.6,
@@ -79,21 +113,24 @@ export async function loadGestureController(onPinch: () => void): Promise<Gestur
     return NOOP_HANDLE;
   }
 
-  let lastPinchAt = 0;
+  const interpreter = new GestureInterpreter(cb);
+  // Append ?gesture-debug to the page URL to log what the hand tracker sees.
+  const debug = typeof location !== 'undefined' && /[?&]gesture-debug\b/.test(location.search);
+  let lastLogAt = 0;
   hands.onResults((results: HandsResults) => {
-    const landmarks = results.multiHandLandmarks?.[0];
-    if (!landmarks) return;
-    const thumbTip = landmarks[4];
-    const indexTip = landmarks[8];
-    if (!thumbTip || !indexTip) return;
-    const dx = thumbTip.x - indexTip.x;
-    const dy = thumbTip.y - indexTip.y;
-    const dz = thumbTip.z - indexTip.z;
-    const distance = Math.hypot(dx, dy, dz);
-    const now = Date.now();
-    if (distance < PINCH_THRESHOLD && now - lastPinchAt > DEBOUNCE_MS) {
-      lastPinchAt = now;
-      onPinch();
+    const tracked: TrackedHand[] = (results.multiHandLandmarks ?? []).map((landmarks, i) => ({
+      id: results.multiHandedness?.[i]?.label,
+      landmarks,
+    }));
+    interpreter.process(tracked);
+    if (debug && Date.now() - lastLogAt > 250) {
+      lastLogAt = Date.now();
+      const s = interpreter.debugState();
+      console.log(
+        `[gesture] hands=${s.hands} pinching=${s.pinching} mode=${s.mode}` +
+          ` pointing=${s.pointing} openPalm=${s.openPalm}` +
+          (s.spread !== null ? ` spread=${s.spread.toFixed(3)}` : ''),
+      );
     }
   });
 

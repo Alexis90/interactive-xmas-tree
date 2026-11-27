@@ -2,11 +2,11 @@ export type Phase = 'envelope' | 'burst' | 'text' | 'tornado' | 'tree' | 'photos
 
 export const PHASE_DURATIONS: Record<Phase, number | null> = {
   envelope: null,
-  burst: 4000,
-  text: 8000,
-  tornado: 5500,
-  tree: 3500,
-  photos: 2200,
+  burst: 2800,
+  text: 6000,
+  tornado: 4000,
+  tree: 5500,
+  photos: 1200,
   explore: null,
 };
 

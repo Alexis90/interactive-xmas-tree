@@ -2,26 +2,62 @@
   "name": "interactive-christmas-tree",
   "version": "0.1.0",
   "description": "An embeddable 3D interactive Christmas tree Web Component.",
+  "author": "alexis90 (https://github.com/alexis90)",
+  "license": "MIT",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alexis90/xmas2026.git"
+  },
+  "homepage": "https://github.com/alexis90/xmas2026#readme",
+  "bugs": {
+    "url": "https://github.com/alexis90/xmas2026/issues"
+  },
+  "keywords": [
+    "christmas",
+    "threejs",
+    "web-component",
+    "custom-element",
+    "webgl",
+    "particles",
+    "greeting-card",
+    "hand-gestures",
+    "mediapipe"
+  ],
   "type": "module",
   "main": "./dist/interactive-christmas-tree.umd.cjs",
   "module": "./dist/interactive-christmas-tree.js",
   "types": "./dist/index.d.ts",
+  "unpkg": "./dist/interactive-christmas-tree.standalone.js",
+  "jsdelivr": "./dist/interactive-christmas-tree.standalone.js",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/interactive-christmas-tree.js",
       "require": "./dist/interactive-christmas-tree.umd.cjs"
-    }
+    },
+    "./standalone": "./dist/interactive-christmas-tree.standalone.js",
+    "./assets/*": "./assets/*",
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
-    "assets"
+    "assets",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": [
+    "./dist/interactive-christmas-tree.js",
+    "./dist/interactive-christmas-tree.umd.cjs",
+    "./dist/interactive-christmas-tree.standalone.js"
   ],
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && vite build -c vite.standalone.config.ts && tsc -p tsconfig.build.json",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run build",
+    "prepare": "npm run build"
   },
   "peerDependencies": {
     "three": "^0.160.0"

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE } from '../config';
+import { loadSealLogoTexture } from '../utils/seal-logo';
 
 const ENTRANCE_MS = 4000;
 const OPEN_MS = 2200;
@@ -13,6 +14,13 @@ function easeInOutSine(t: number): number {
 }
 
 export type OpenListener = () => void;
+
+export interface EnvelopeOptions {
+  /** Custom wax-seal logo: SVG URL / path, or raw `<svg>` markup. Falls back to the gold star. */
+  sealLogo?: string;
+}
+
+const SEAL_FACE_RADIUS = 0.2;
 
 const BODY_WIDTH = 2.05;
 const BODY_HEIGHT = 1.38;
@@ -58,6 +66,8 @@ export class Envelope {
   private seal: THREE.Group;
   private sealDisc: THREE.Mesh;
   private sealStar: THREE.Mesh;
+  private sealLogoMat: THREE.MeshStandardMaterial | null = null;
+  private sealLogoTexture: THREE.Texture | null = null;
   private openListeners: Set<OpenListener> = new Set();
   private opening = false;
   private opened = false;
@@ -65,7 +75,7 @@ export class Envelope {
   private disposed = false;
   private faded = false;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, options: EnvelopeOptions = {}) {
     this.object = new THREE.Group();
 
     const emeraldDark = this.makeMat('#043729', 0.6, 0.1);
@@ -155,10 +165,35 @@ export class Envelope {
     this.seal.add(this.sealDisc, this.sealStar);
     this.seal.position.set(0, -0.02, BODY_DEPTH + 0.05);
     this.object.add(this.seal);
+    if (options.sealLogo) this.applySealLogo(options.sealLogo);
 
     this.object.position.set(0, 0, -12);
     this.object.scale.setScalar(0.7);
     scene.add(this.object);
+  }
+
+  /** Swaps the star for the customer's logo once it loads; keeps the star on failure. */
+  private applySealLogo(source: string): void {
+    loadSealLogoTexture(source)
+      .then((texture) => {
+        if (this.disposed) {
+          texture.dispose();
+          return;
+        }
+        const mat = this.makeMat('#ffffff', 0.55, 0);
+        mat.map = texture;
+        mat.alphaTest = 0.02;
+        mat.opacity = (this.sealDisc.material as THREE.MeshStandardMaterial).opacity;
+        const face = new THREE.Mesh(new THREE.CircleGeometry(SEAL_FACE_RADIUS, 48), mat);
+        face.position.z = 0.027;
+        this.seal.add(face);
+        this.sealStar.visible = false;
+        this.sealLogoMat = mat;
+        this.sealLogoTexture = texture;
+      })
+      .catch((err) => {
+        console.warn('[christmas-tree]', err instanceof Error ? err.message : err);
+      });
   }
 
   private makeMat(color: string, roughness: number, metalness: number): THREE.MeshStandardMaterial {
@@ -202,6 +237,7 @@ export class Envelope {
       this.flap.rotation.x = startRot + (endRot - startRot) * e;
       const sealOp = Math.max(0, 1 - e * 1.6);
       for (const m of sealMats) m.opacity = sealOp;
+      if (this.sealLogoMat) this.sealLogoMat.opacity = sealOp;
       this.seal.scale.setScalar(1 - 0.3 * e);
     }).then(() => {
       this.opened = true;
@@ -265,6 +301,7 @@ export class Envelope {
       if (mesh.geometry) mesh.geometry.dispose();
     });
     for (const m of this.materials) m.dispose();
+    this.sealLogoTexture?.dispose();
     this.openListeners.clear();
   }
 }

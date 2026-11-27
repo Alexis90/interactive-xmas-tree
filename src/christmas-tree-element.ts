@@ -62,6 +62,9 @@ export class ChristmasTreeElement extends HTMLElement {
     this.config = {
       photos: parsePhotos(this.getAttribute('photos')),
       greetingText: this.getAttribute('greeting-text') ?? DEFAULT_CONFIG.greetingText,
+      firstName: this.getAttribute('first-name') ?? undefined,
+      sealLogo: this.getAttribute('seal-logo') ?? undefined,
+      musicUrl: this.getAttribute('music-url') ?? undefined,
       gestures: parseBool(this.getAttribute('gestures'), DEFAULT_CONFIG.gestures),
       autoplayMusic: parseBool(this.getAttribute('autoplay-music'), DEFAULT_CONFIG.autoplayMusic),
     };

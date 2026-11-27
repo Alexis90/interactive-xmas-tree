@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 const PULLBACK_MS = 5000;
+// A full sweep of the hand across the camera frame ≈ 1.2 turns of the tree.
+const GESTURE_ORBIT_SPEED = Math.PI * 2.4;
+// Amplifies two-hand spread so a comfortable arm movement covers the zoom range.
+const GESTURE_ZOOM_GAIN = 1.6;
 
 function easeInOutQuint(t: number): number {
   return t < 0.5 ? 16 * t * t * t * t * t : 1 - Math.pow(-2 * t + 2, 5) / 2;
@@ -65,6 +69,35 @@ export class CameraController {
 
   public update(): void {
     this.orbit?.update();
+  }
+
+  /** Hand-gesture orbit. dx/dy are normalized screen deltas (right/down positive). */
+  public gestureOrbit(dx: number, dy: number): void {
+    if (!this.orbit) return;
+    const offset = this.camera.position.clone().sub(this.orbit.target);
+    const s = new THREE.Spherical().setFromVector3(offset);
+    // Same feel as dragging the mouse: drag right spins the tree to the right.
+    s.theta -= dx * GESTURE_ORBIT_SPEED;
+    s.phi = THREE.MathUtils.clamp(
+      s.phi - dy * GESTURE_ORBIT_SPEED,
+      this.orbit.minPolarAngle + 0.05,
+      Math.min(this.orbit.maxPolarAngle, Math.PI) - 0.05,
+    );
+    s.makeSafe();
+    this.camera.position.copy(this.orbit.target).add(offset.setFromSpherical(s));
+    this.camera.lookAt(this.orbit.target);
+  }
+
+  /** Hand-gesture zoom. scale > 1 moves the camera closer. */
+  public gestureZoom(scale: number): void {
+    if (!this.orbit || scale <= 0) return;
+    const offset = this.camera.position.clone().sub(this.orbit.target);
+    const dist = THREE.MathUtils.clamp(
+      offset.length() / Math.pow(scale, GESTURE_ZOOM_GAIN),
+      this.orbit.minDistance,
+      this.orbit.maxDistance,
+    );
+    this.camera.position.copy(this.orbit.target).add(offset.setLength(dist));
   }
 
   public pauseAutoRotate(): void {

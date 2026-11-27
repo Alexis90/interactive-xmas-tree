@@ -6,18 +6,21 @@ import { ParticleField } from './scene/particles';
 import { Envelope } from './scene/envelope';
 import { CameraController } from './scene/camera-controller';
 import { Polaroids } from './scene/polaroids';
+import { Ornaments } from './scene/ornaments';
 import { BackgroundLights } from './scene/background-lights';
 import { sampleTreePoints, generateBranchAnchors } from './scene/tree-formation';
 import { sampleTextPoints } from './scene/text-formation';
 import { detectDeviceTier, particleBudget } from './utils/device-tier';
 import { AudioManager } from './audio/audio-manager';
 import { DEFAULT_AUDIO_ASSETS } from './audio/assets';
-import type { ChristmasTreeConfig } from './config';
+import { composeGreeting, type ChristmasTreeConfig } from './config';
 import type { GestureHandle } from './gestures/gesture-controller';
 
-const POLAROID_ANCHOR_COUNT = 40;
-const TEXT_BOUNDS = { width: 7.5, height: 1.4 };
+const POLAROID_ANCHOR_COUNT = 12;
+const TEXT_BOUNDS = { width: 10.5, height: 2.0 };
 const TEXT_Y_OFFSET = 3.8;
+// How long the fingertip must rest on a photo to select it.
+const PHOTO_DWELL_MS = 1000;
 
 export class App {
   private runtime: SceneRuntime;
@@ -26,6 +29,7 @@ export class App {
   private envelope: Envelope;
   private cameraController: CameraController;
   private polaroids: Polaroids;
+  private ornaments: Ornaments;
   private backgroundLights: BackgroundLights;
   private elapsedTime = 0;
   private config: ChristmasTreeConfig;
@@ -36,6 +40,7 @@ export class App {
   private hostElement: HTMLElement;
   private canvas: HTMLCanvasElement | null;
   private gestureHandle: GestureHandle | null = null;
+  private disposed = false;
   private audio: AudioManager;
   private unwireVisibility: (() => void) | null = null;
 
@@ -54,7 +59,7 @@ export class App {
     const budget = particleBudget(tier);
     this.particles = new ParticleField(this.runtime.scene, budget.max);
 
-    this.envelope = new Envelope(this.runtime.scene);
+    this.envelope = new Envelope(this.runtime.scene, { sealLogo: this.config.sealLogo });
     this.cameraController = new CameraController(
       this.runtime.camera,
       this.canvas ?? document.createElement('canvas'),
@@ -62,8 +67,9 @@ export class App {
 
     const anchors = generateBranchAnchors(POLAROID_ANCHOR_COUNT);
     this.polaroids = new Polaroids(this.runtime.scene, this.config.photos, anchors);
+    this.ornaments = new Ornaments(this.runtime.scene, 64);
 
-    this.backgroundLights = new BackgroundLights(this.runtime.scene, 90);
+    this.backgroundLights = new BackgroundLights(this.runtime.scene, 240);
 
     this.audio = new AudioManager({ autoplayMusic: this.config.autoplayMusic });
 
@@ -83,22 +89,88 @@ export class App {
       this.particles.update(dt);
       this.cameraController.update();
       this.polaroids.updateBillboard(this.runtime.camera);
+      this.ornaments.update(dt);
       this.backgroundLights.update(this.elapsedTime);
     });
     this.runtime.start();
     this.unwireVisibility = wireVisibilityToPhase(this.phase);
     this.phase.start();
     void this.polaroids.preload();
-    void this.audio.attachAssets(DEFAULT_AUDIO_ASSETS);
+    void this.audio.attachAssets({
+      ...DEFAULT_AUDIO_ASSETS,
+      music: this.config.musicUrl ?? DEFAULT_AUDIO_ASSETS.music,
+    });
     void this.envelope.playEntrance();
     if (this.config.gestures) void this.maybeEnableGestures();
   }
 
   private async maybeEnableGestures(): Promise<void> {
-    const { loadGestureController } = await import('./gestures/gesture-controller');
-    this.gestureHandle = await loadGestureController(() => {
-      if (this.phase.current() === 'envelope') this.openEnvelope();
+    const { loadGestureController, GestureCursor, DwellSelector } = await import(
+      './gestures/gesture-controller'
+    );
+    const canSteer = (): boolean =>
+      this.phase.current() === 'explore' && !this.polaroids.hasSelection();
+    const cursor = new GestureCursor(this.hostElement);
+    const dwell = new DwellSelector<number>(PHOTO_DWELL_MS);
+    const ndc = new THREE.Vector2();
+    let pointing = false;
+    const stopPointing = (): void => {
+      cursor.hide();
+      dwell.reset();
+      if (pointing && canSteer()) this.cameraController.resumeAutoRotate();
+      pointing = false;
+    };
+    const handle = await loadGestureController({
+      onPoint: (p) => {
+        if (!p || !canSteer()) {
+          stopPointing();
+          return;
+        }
+        if (!pointing) {
+          // Hold the tree still so the photo under the finger doesn't drift away mid-dwell.
+          pointing = true;
+          this.cameraController.pauseAutoRotate();
+        }
+        ndc.set(p.x * 2 - 1, -(p.y * 2 - 1));
+        const idx = this.polaroids.raycast(ndc, this.runtime.camera);
+        const { progress, fire } = dwell.update(idx, performance.now());
+        cursor.show(p.x, p.y, progress);
+        if (fire && idx !== null) {
+          pointing = false; // auto-rotate stays paused while the photo is open
+          cursor.hide();
+          dwell.reset();
+          void this.polaroids.select(idx, this.runtime.camera);
+        }
+      },
+      onOpenPalm: () => {
+        if (this.phase.current() === 'explore' && this.polaroids.hasSelection()) {
+          void this.polaroids.deselect().then(() => this.cameraController.resumeAutoRotate());
+        }
+      },
+      onPinch: () => {
+        if (this.phase.current() === 'envelope') this.openEnvelope();
+      },
+      onOrbit: (dx, dy) => {
+        if (canSteer()) this.cameraController.gestureOrbit(dx, dy);
+      },
+      onZoom: (scale) => {
+        if (canSteer()) this.cameraController.gestureZoom(scale);
+      },
+      onActiveChange: (active) => {
+        if (!canSteer()) return;
+        if (active) this.cameraController.pauseAutoRotate();
+        else this.cameraController.resumeAutoRotate();
+      },
     });
+    // The component may have been torn down while MediaPipe was loading.
+    const disposeAll: GestureHandle = {
+      dispose: () => {
+        handle.dispose();
+        cursor.dispose();
+      },
+    };
+    if (this.disposed) disposeAll.dispose();
+    else this.gestureHandle = disposeAll;
   }
 
   public openEnvelope(): void {
@@ -126,19 +198,28 @@ export class App {
       void this.cameraController.playIntroPullback();
     });
     this.phase.onEnter('text', () => {
-      const pts = sampleTextPoints(this.config.greetingText, this.particles.count, TEXT_BOUNDS);
+      const pts = sampleTextPoints(composeGreeting(this.config.greetingText, this.config.firstName), this.particles.count, TEXT_BOUNDS);
       for (let i = 1; i < pts.length; i += 3) pts[i] += TEXT_Y_OFFSET;
       this.particles.setTargets(pts);
+      this.backgroundLights.setBrightness(2.1, 1600);
+    });
+    this.phase.onExit('text', () => {
+      this.backgroundLights.setBrightness(1.0, 1400);
     });
     this.phase.onEnter('tornado', () => {
       this.particles.startSwirl();
       this.audio.play('whoosh');
     });
     this.phase.onEnter('tree', () => {
-      this.particles.setTargets(sampleTreePoints(this.particles.count));
+      this.particles.setTargets(sampleTreePoints(this.particles.count), {
+        kOverride: 0.45,
+        smoothMorphMs: 3600,
+      });
+      this.polaroids.attach();
+      this.ornaments.startFadeIn();
     });
     this.phase.onEnter('photos', () => {
-      this.polaroids.attach();
+      // Polaroids already attached during tree phase; this phase is a brief settle buffer.
     });
     this.phase.onEnter('explore', () => {
       this.cameraController.enableOrbit();
@@ -182,6 +263,7 @@ export class App {
   }
 
   public dispose(): void {
+    this.disposed = true;
     if (this.canvas && this.pointerHandler) {
       this.canvas.removeEventListener('pointerdown', this.pointerHandler);
     }
@@ -196,6 +278,7 @@ export class App {
     this.particles.dispose();
     this.cameraController.dispose();
     this.polaroids.dispose();
+    this.ornaments.dispose();
     this.backgroundLights.dispose();
     this.runtime.dispose();
     void this.hostElement;

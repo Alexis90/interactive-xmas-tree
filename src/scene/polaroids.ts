@@ -117,23 +117,30 @@ export class Polaroids {
     if (this.attached || this.disposed) return;
     this.attached = true;
     const images = this.preloadedImages ?? [];
+    const perGroupMaterials: THREE.MeshBasicMaterial[][] = [];
+    const startScales: THREE.Vector3[] = [];
     for (let i = 0; i < images.length; i++) {
       const tex = imageToTexture(images[i]);
       this.textures.push(tex);
       const mesh = buildPolaroidMesh(tex, i);
       mesh.position.copy(this.anchors[i]);
+      mesh.scale.setScalar(0.001);
       this.object.add(mesh);
       this.groups.push(mesh);
+      startScales.push(new THREE.Vector3(1, 1, 1));
+      const groupMats: THREE.MeshBasicMaterial[] = [];
       mesh.traverse((obj) => {
         const m = (obj as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
         if (m && m.transparent !== undefined) {
           m.transparent = true;
           m.opacity = 0;
           this.dimmableMaterials.push(m);
+          groupMats.push(m);
         }
       });
+      perGroupMaterials.push(groupMats);
     }
-    void this.fadeIn();
+    void this.fadeInStaggered(perGroupMaterials, startScales);
   }
 
   public async load(): Promise<void> {
@@ -141,11 +148,49 @@ export class Polaroids {
     this.attach();
   }
 
-  private fadeIn(): Promise<void> {
-    const materials = this.dimmableMaterials.slice();
-    return tweenValue(900, (e) => {
-      if (this.disposed) return;
-      for (const m of materials) (m as THREE.MeshBasicMaterial).opacity = e;
+  private fadeInStaggered(
+    perGroup: THREE.MeshBasicMaterial[][],
+    startScales: THREE.Vector3[],
+  ): Promise<void> {
+    const count = this.groups.length;
+    if (count === 0) return Promise.resolve();
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < count; i++) {
+      const y = this.anchors[i].y;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    const span = Math.max(0.001, maxY - minY);
+    const perItemMs = 700;
+    const totalMs = 2800;
+    const startedAt = Date.now();
+    const easeOut = (t: number): number => 1 - Math.pow(1 - t, 3);
+    return new Promise((resolve) => {
+      const tick = (): void => {
+        if (this.disposed) {
+          resolve();
+          return;
+        }
+        const elapsed = Date.now() - startedAt;
+        let done = true;
+        for (let i = 0; i < count; i++) {
+          const yNorm = (this.anchors[i].y - minY) / span;
+          const delay = yNorm * (totalMs - perItemMs);
+          const local = Math.min(1, Math.max(0, (elapsed - delay) / perItemMs));
+          const e = easeOut(local);
+          for (const m of perGroup[i]) m.opacity = e;
+          this.groups[i].scale.lerpVectors(
+            new THREE.Vector3(0.001, 0.001, 0.001),
+            startScales[i],
+            e,
+          );
+          if (local < 1) done = false;
+        }
+        if (done || elapsed >= totalMs) resolve();
+        else setTimeout(tick, 16);
+      };
+      tick();
     });
   }
 
@@ -173,8 +218,7 @@ export class Polaroids {
 
     const fov = (persp.fov ?? 60) * (Math.PI / 180);
     const viewHeight = 2 * Math.tan(fov / 2) * distance;
-    const polaroidHeight = 1.25;
-    const scaleFactor = (viewHeight * 0.9) / polaroidHeight;
+    const scaleFactor = (viewHeight * 0.85) / POLAROID_HEIGHT;
     const targetScale = new THREE.Vector3(scaleFactor, scaleFactor, scaleFactor);
 
     this.dimOthers(index, 0.3);

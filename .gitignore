@@ -1,6 +1,14 @@
+# dependencies & build output
 node_modules
 dist
-.DS_Store
-*.log
+*.tgz
+
+# tooling / local
 .vite
 .superpowers
+.claude/settings.local.json
+*.log
+
+# OS
+.DS_Store
+Thumbs.db

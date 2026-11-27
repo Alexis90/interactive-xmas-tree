@@ -22,4 +22,13 @@ describe('<christmas-tree>', () => {
     expect(el.config.gestures).toBe(false);
     expect(el.config.autoplayMusic).toBe(true);
   });
+
+  it('reads first-name and seal-logo attributes', () => {
+    const el = document.createElement('christmas-tree') as any;
+    el.setAttribute('first-name', 'Alice');
+    el.setAttribute('seal-logo', '/logo.svg');
+    document.body.appendChild(el);
+    expect(el.config.firstName).toBe('Alice');
+    expect(el.config.sealLogo).toBe('/logo.svg');
+  });
 });

@@ -32,6 +32,15 @@ describe('gesture controller', () => {
       value: { getUserMedia: () => Promise.resolve({ getTracks: () => [] } as unknown as MediaStream) },
       configurable: true,
     });
+    // Simulate the CDN script failing to load instead of hitting the network.
+    const realAppend = document.head.appendChild.bind(document.head);
+    vi.spyOn(document.head, 'appendChild').mockImplementation(<T extends Node>(node: T): T => {
+      if (node instanceof HTMLScriptElement) {
+        queueMicrotask(() => node.onerror?.(new Event('error')));
+        return node;
+      }
+      return realAppend(node);
+    });
     const onPinch = vi.fn();
     const g = await loadGestureController(onPinch);
     expect(typeof g.dispose).toBe('function');

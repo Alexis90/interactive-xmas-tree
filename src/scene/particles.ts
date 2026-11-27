@@ -18,13 +18,17 @@ function pickColor(rand: number): THREE.Color {
   return new THREE.Color(PARTICLE_COLORS[0].color);
 }
 
-const DEFAULT_K = 0.75;
+const DEFAULT_K = 1.6;
 const AMBIENT_RADIUS = 14;
 const AMBIENT_DRIFT = 0.08;
 const SWIRL_MAX_Y = 7.6;
 const BURST_DAMPING = 0.991;
 
 type Mode = 'ambient' | 'burst' | 'target' | 'swirl';
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
 
 export class ParticleField {
   public readonly count: number;
@@ -43,6 +47,10 @@ export class ParticleField {
   private orbitRise: Float32Array;
   private positionAttr: THREE.BufferAttribute;
   private mode: Mode = 'ambient';
+  private kOverride: number | null = null;
+  private targetElapsed = 0;
+  private targetRampMs = 0;
+  private targetEased = false;
 
   constructor(scene: THREE.Scene, count: number) {
     this.count = count;
@@ -129,23 +137,42 @@ export class ParticleField {
       const r = Math.hypot(x, z);
       this.orbitRadius[i] = Math.max(0.3, r);
       this.orbitAngle[i] = Math.atan2(z, x);
-      this.orbitSpeed[i] = 0.35 + Math.random() * 0.75;
+      this.orbitSpeed[i] = 0.9 + Math.random() * 1.4;
       this.orbitY[i] = y;
-      this.orbitRise[i] = 0.3 + Math.random() * 0.45;
+      this.orbitRise[i] = 0.55 + Math.random() * 0.6;
     }
   }
 
-  public setTargets(positions: Float32Array): void {
+  public setTargets(
+    positions: Float32Array,
+    opts: { kOverride?: number; smoothMorphMs?: number } = {},
+  ): void {
     if (positions.length !== this.targets.length) {
       throw new Error(`setTargets expected ${this.targets.length} floats, got ${positions.length}`);
     }
+    const wasSwirl = this.mode === 'swirl';
     this.targets.set(positions);
     this.mode = 'target';
     this.material.uniforms.uIntensity.value = 1.0;
+    this.kOverride = typeof opts.kOverride === 'number' ? opts.kOverride : null;
+    this.targetElapsed = 0;
+    this.targetRampMs = opts.smoothMorphMs ?? 0;
+    this.targetEased = (opts.smoothMorphMs ?? 0) > 0;
+    const preserveSwirl = wasSwirl && this.targetEased;
     for (let i = 0; i < this.count; i++) {
-      this.velocities[i * 3] = (Math.random() - 0.5) * 0.4;
-      this.velocities[i * 3 + 1] = (Math.random() - 0.5) * 0.4;
-      this.velocities[i * 3 + 2] = (Math.random() - 0.5) * 0.4;
+      if (preserveSwirl) {
+        // Tangential velocity from swirl + residual rise.
+        const angle = this.orbitAngle[i];
+        const r = this.orbitRadius[i];
+        const w = this.orbitSpeed[i];
+        this.velocities[i * 3] = -Math.sin(angle) * r * w;
+        this.velocities[i * 3 + 1] = this.orbitRise[i] * 0.5;
+        this.velocities[i * 3 + 2] = Math.cos(angle) * r * w;
+      } else {
+        this.velocities[i * 3] = (Math.random() - 0.5) * 0.4;
+        this.velocities[i * 3 + 1] = (Math.random() - 0.5) * 0.4;
+        this.velocities[i * 3 + 2] = (Math.random() - 0.5) * 0.4;
+      }
     }
   }
 
@@ -162,7 +189,10 @@ export class ParticleField {
   }
 
   public update(dt: number, easing?: (t: number) => number): void {
-    const k = DEFAULT_K;
+    const k = this.kOverride ?? DEFAULT_K;
+    if (this.mode === 'target' && this.targetEased) {
+      this.targetElapsed += dt * 1000;
+    }
     for (let i = 0; i < this.count; i++) {
       const i3 = i * 3;
       if (this.mode === 'ambient') {
@@ -186,11 +216,24 @@ export class ParticleField {
         this.positions[i3 + 2] = Math.sin(this.orbitAngle[i]) * r;
       } else {
         const particleK = k * this.kScales[i];
-        const blend = easing ? easing(Math.min(1, dt * particleK)) : 1 - Math.exp(-particleK * dt);
+        let ramp = 1;
+        if (this.targetEased && this.targetRampMs > 0) {
+          const localDelay = this.kScales[i] * 150;
+          const tRaw = (this.targetElapsed - localDelay) / this.targetRampMs;
+          const t = Math.max(0, Math.min(1, tRaw));
+          ramp = easeInOutCubic(t);
+        }
+        const blend = easing
+          ? easing(Math.min(1, dt * particleK)) * ramp
+          : (1 - Math.exp(-particleK * dt)) * ramp;
+        // While the pull is ramping up, the preserved swirl velocity carries motion
+        // (full inertia at ramp=0, fading to ambient sparkle by ramp=1).
+        const inertia = this.targetEased ? 1 - ramp : 0;
         const sparkleStrength = this.sparkleAmp[i] * 0.08;
-        this.positions[i3] += this.velocities[i3] * dt * sparkleStrength;
-        this.positions[i3 + 1] += this.velocities[i3 + 1] * dt * sparkleStrength;
-        this.positions[i3 + 2] += this.velocities[i3 + 2] * dt * sparkleStrength;
+        const velScale = inertia + sparkleStrength;
+        this.positions[i3] += this.velocities[i3] * dt * velScale;
+        this.positions[i3 + 1] += this.velocities[i3 + 1] * dt * velScale;
+        this.positions[i3 + 2] += this.velocities[i3 + 2] * dt * velScale;
         this.positions[i3] += (this.targets[i3] - this.positions[i3]) * blend;
         this.positions[i3 + 1] += (this.targets[i3 + 1] - this.positions[i3 + 1]) * blend;
         this.positions[i3 + 2] += (this.targets[i3 + 2] - this.positions[i3 + 2]) * blend;
