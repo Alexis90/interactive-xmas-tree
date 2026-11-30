@@ -2,7 +2,7 @@
 
 A drop-in, embeddable 3D Christmas card, shipped as a Web Component (`<christmas-tree>`).
 
-An emerald envelope floats in, sealed with gold wax (or your own logo). Open it and thousands of glowing particles burst out, write a personal greeting ("Alice, thank you for a wonderful year"), then spiral into a Christmas tree hung with your photos as Polaroids. Orbit around the tree, click a photo to enlarge it, or drive the whole thing with **hand gestures** through the webcam.
+An emerald envelope floats in, sealed with gold wax (or your own logo). Open it and thousands of glowing particles burst out, write the greeting you pass in ("Alexis, thank you for a wonderful year" by default), then spiral into a Christmas tree hung with your photos as Polaroids. Orbit around the tree, click a photo to enlarge it, or drive the whole thing with **hand gestures** through the webcam.
 
 - Works anywhere: plain HTML, React, Vue, Angular, Svelte. It's a standard Custom Element.
 - Built on [three.js](https://threejs.org/). Unmounting disposes every GPU resource.
@@ -102,7 +102,7 @@ your-site/
 
 <christmas-tree
   style="display:block; width:100%; height:100vh"
-  first-name="Alice"
+  greeting="Alice, thank you for a wonderful year"
   photos='["/photos/1.jpg", "/photos/2.jpg"]'
 ></christmas-tree>
 ```
@@ -125,7 +125,7 @@ The component **fills its parent**, so give it a size with CSS. It plays the ful
 
 ```html
 <christmas-tree
-  first-name="Alice"
+  greeting="Alice, thank you for a wonderful year"
   photos='["https://your-cdn/a.jpg", "https://your-cdn/b.jpg"]'
   seal-logo="https://your-cdn/company-logo.svg"
   gestures="true"
@@ -138,7 +138,7 @@ The component **fills its parent**, so give it a size with CSS. It plays the ful
 import { mountChristmasTree } from 'interactive-christmas-tree';
 
 const handle = mountChristmasTree(document.getElementById('tree-slot'), {
-  firstName: 'Alice',                    // → "Alice, thank you for a wonderful year"
+  greeting: 'Alice, thank you for a wonderful year', // written in particles exactly as given
   photos: ['https://your-cdn/a.jpg', 'https://your-cdn/b.jpg'],
   sealLogo: '/assets/company-logo.svg',  // URL, path, or raw '<svg>…</svg>' markup
   gestures: true,
@@ -150,7 +150,7 @@ handle.unmount();
 
 ### Framework notes
 
-- **React**: use `<christmas-tree first-name="Alice" photos={JSON.stringify(urls)} />`, or call `mountChristmasTree` in a `useEffect` and `unmount()` in its cleanup.
+- **React**: use `<christmas-tree greeting="Alice, thank you!" photos={JSON.stringify(urls)} />`, or call `mountChristmasTree` in a `useEffect` and `unmount()` in its cleanup.
 - **Vue 3**: tell the compiler it's a custom element: `compilerOptions.isCustomElement = (tag) => tag === 'christmas-tree'`. In Vue 2, add it to `Vue.config.ignoredElements`.
 - **Angular**: add `CUSTOM_ELEMENTS_SCHEMA` to the module/standalone component `schemas`.
 
@@ -163,8 +163,9 @@ Attributes are read **when the element is attached**. To change them, remove the
 | Attribute        | JS option       | Default                              | Description |
 | ---------------- | --------------- | ------------------------------------ | ----------- |
 | `photos`         | `photos`        | `[]`                                 | JSON array of image URLs (20–40 recommended). Images from another domain must be served with CORS headers. |
-| `first-name`     | `firstName`     | none                                 | Recipient's first name. The greeting becomes `"<Name>, thank you for a wonderful year"`. |
-| `greeting-text`  | `greetingText`  | `"Thank you for a wonderful year"`   | The sentence written in particles. Combined with `first-name` when both are set. |
+| `greeting`       | `greeting`      | `"Alexis, thank you for a wonderful year"` | The full sentence written in particles, used exactly as given. Keep it short (about 6–8 words) so it stays readable. |
+| `first-name`     | `firstName`     | none                                 | *Deprecated, use `greeting`.* Recipient's first name, prefixed to `greeting-text`. Ignored when `greeting` is set. |
+| `greeting-text`  | `greetingText`  | `"Thank you for a wonderful year"`   | *Deprecated, use `greeting`.* Sentence body combined with `first-name`. Ignored when `greeting` is set. |
 | `seal-logo`      | `sealLogo`      | gold star                            | Custom wax-seal logo: SVG URL or path (raw `<svg>` markup also accepted). Fitted inside the round seal in its own colours. Falls back to the star if it can't load (cross-origin URLs need CORS). |
 | `gestures`       | `gestures`      | `false`                              | Enables [hand gestures](#hand-gestures) through the webcam. |
 | `autoplay-music` | `autoplayMusic` | `true`                               | Starts the background music after the first interaction (browsers require one). Starts muted; the speaker icon top-right toggles sound. |
@@ -175,6 +176,17 @@ Attributes are read **when the element is attached**. To change them, remove the
 ## Controls
 
 The experience runs in stages: **envelope → burst → greeting → tree → explore**. Most controls apply once the tree is formed (the *explore* stage, where the tree slowly turns on its own).
+
+### On-screen guide
+
+A small "How to explore" window in the bottom-left corner (bottom-centre on phones) shows the controls for the current stage, each with an animated illustration:
+
+- **Envelope:** how to open it (pinch, click or tap).
+- **Tree formed:** orbit, zoom and open a photo. While you're idle it rotates through them; while you orbit, zoom or point, it jumps to that tip and holds it until you've been idle for a few seconds.
+- **Photo open:** how to release the photo.
+- **Transitions** (burst, greeting, spiral): hidden.
+
+With `gestures="true"` it starts on the **Hand** tab and shows a small mirrored camera preview. While the camera is on, the guide stays open. If the camera is unavailable, the Hand tab disappears and the guide minimises itself after a few interactions or 20 seconds of exploring. The "How to explore" button brings it back.
 
 ### Mouse, touch & keyboard
 

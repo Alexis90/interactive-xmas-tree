@@ -21,10 +21,17 @@ function pickColor(rand: number): THREE.Color {
 const DEFAULT_K = 1.6;
 const AMBIENT_RADIUS = 14;
 const AMBIENT_DRIFT = 0.08;
-const SWIRL_MAX_Y = 7.6;
 const BURST_DAMPING = 0.991;
 
-type Mode = 'ambient' | 'burst' | 'target' | 'swirl';
+// Scatter ("dissolve into the sky"): particles peel off the sentence gradually,
+// drift up and outward, slow down and keep floating (never vanishing) until
+// the tree pulls them back together.
+const SCATTER_STAGGER_MS = 1600;
+const SCATTER_RAMP_MS = 1400;
+const SCATTER_SLOWDOWN_S = 2.6;
+const SCATTER_CRUISE = 0.3;
+
+type Mode = 'ambient' | 'burst' | 'target' | 'scatter';
 
 function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -40,11 +47,10 @@ export class ParticleField {
   private kScales: Float32Array;
   private velocities: Float32Array;
   private sparkleAmp: Float32Array;
-  private orbitRadius: Float32Array;
-  private orbitAngle: Float32Array;
-  private orbitSpeed: Float32Array;
-  private orbitY: Float32Array;
-  private orbitRise: Float32Array;
+  private scatterVel: Float32Array;
+  private scatterDelay: Float32Array;
+  private scatterPhase: Float32Array;
+  private scatterElapsed = 0;
   private positionAttr: THREE.BufferAttribute;
   private mode: Mode = 'ambient';
   private kOverride: number | null = null;
@@ -59,11 +65,9 @@ export class ParticleField {
     this.kScales = new Float32Array(count);
     this.velocities = new Float32Array(count * 3);
     this.sparkleAmp = new Float32Array(count);
-    this.orbitRadius = new Float32Array(count);
-    this.orbitAngle = new Float32Array(count);
-    this.orbitSpeed = new Float32Array(count);
-    this.orbitY = new Float32Array(count);
-    this.orbitRise = new Float32Array(count);
+    this.scatterVel = new Float32Array(count * 3);
+    this.scatterDelay = new Float32Array(count);
+    this.scatterPhase = new Float32Array(count);
 
     const colors = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
@@ -126,20 +130,49 @@ export class ParticleField {
     }
   }
 
-  public startSwirl(): void {
-    this.mode = 'swirl';
+  /**
+   * Gently dissolve the current shape (the greeting) into the sky. Particles
+   * leave gradually (staggered left-to-right with jitter), then drift upward
+   * and outward, easing to a slow float so they stay visible for the next gather.
+   */
+  public startScatter(): void {
+    this.mode = 'scatter';
+    this.kOverride = null;
+    this.scatterElapsed = 0;
     this.material.uniforms.uIntensity.value = 1.0;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let cx = 0;
+    let cy = 0;
+    for (let i = 0; i < this.count; i++) {
+      const x = this.positions[i * 3];
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      cx += x;
+      cy += this.positions[i * 3 + 1];
+    }
+    cx /= this.count;
+    cy /= this.count;
+    const spanX = Math.max(1e-3, maxX - minX);
     for (let i = 0; i < this.count; i++) {
       const i3 = i * 3;
-      const x = this.positions[i3];
-      const z = this.positions[i3 + 2];
-      const y = this.positions[i3 + 1];
-      const r = Math.hypot(x, z);
-      this.orbitRadius[i] = Math.max(0.3, r);
-      this.orbitAngle[i] = Math.atan2(z, x);
-      this.orbitSpeed[i] = 0.9 + Math.random() * 1.4;
-      this.orbitY[i] = y;
-      this.orbitRise[i] = 0.55 + Math.random() * 0.6;
+      const dx = this.positions[i3] - cx;
+      const dy = this.positions[i3 + 1] - cy;
+      // Reading-order stagger plus jitter so the sentence crumbles like drifting snow.
+      const xNorm = (this.positions[i3] - minX) / spanX;
+      this.scatterDelay[i] = (xNorm * 0.55 + Math.random() * 0.45) * SCATTER_STAGGER_MS;
+      const speed = 0.7 + Math.random() * 1.3;
+      const vx = dx * 0.18 + (Math.random() - 0.5) * 1.2;
+      const vy = 0.9 + Math.random() * 1.1 + dy * 0.2;
+      const vz = (Math.random() - 0.5) * 1.6;
+      const len = Math.hypot(vx, vy, vz) || 1;
+      this.scatterVel[i3] = (vx / len) * speed;
+      this.scatterVel[i3 + 1] = (vy / len) * speed;
+      this.scatterVel[i3 + 2] = (vz / len) * speed;
+      this.scatterPhase[i] = Math.random() * Math.PI * 2;
+      this.velocities[i3] = 0;
+      this.velocities[i3 + 1] = 0;
+      this.velocities[i3 + 2] = 0;
     }
   }
 
@@ -150,7 +183,7 @@ export class ParticleField {
     if (positions.length !== this.targets.length) {
       throw new Error(`setTargets expected ${this.targets.length} floats, got ${positions.length}`);
     }
-    const wasSwirl = this.mode === 'swirl';
+    const wasScatter = this.mode === 'scatter';
     this.targets.set(positions);
     this.mode = 'target';
     this.material.uniforms.uIntensity.value = 1.0;
@@ -158,16 +191,12 @@ export class ParticleField {
     this.targetElapsed = 0;
     this.targetRampMs = opts.smoothMorphMs ?? 0;
     this.targetEased = (opts.smoothMorphMs ?? 0) > 0;
-    const preserveSwirl = wasSwirl && this.targetEased;
+    const preserveDrift = wasScatter && this.targetEased;
     for (let i = 0; i < this.count; i++) {
-      if (preserveSwirl) {
-        // Tangential velocity from swirl + residual rise.
-        const angle = this.orbitAngle[i];
-        const r = this.orbitRadius[i];
-        const w = this.orbitSpeed[i];
-        this.velocities[i * 3] = -Math.sin(angle) * r * w;
-        this.velocities[i * 3 + 1] = this.orbitRise[i] * 0.5;
-        this.velocities[i * 3 + 2] = Math.cos(angle) * r * w;
+      if (preserveDrift) {
+        // velocities already hold the current drift from scatter mode; keep them
+        // so particles glide on, then curve into the new shape as the pull ramps.
+        continue;
       } else {
         this.velocities[i * 3] = (Math.random() - 0.5) * 0.4;
         this.velocities[i * 3 + 1] = (Math.random() - 0.5) * 0.4;
@@ -192,6 +221,8 @@ export class ParticleField {
     const k = this.kOverride ?? DEFAULT_K;
     if (this.mode === 'target' && this.targetEased) {
       this.targetElapsed += dt * 1000;
+    } else if (this.mode === 'scatter') {
+      this.scatterElapsed += dt * 1000;
     }
     for (let i = 0; i < this.count; i++) {
       const i3 = i * 3;
@@ -206,14 +237,24 @@ export class ParticleField {
         this.velocities[i3] *= BURST_DAMPING;
         this.velocities[i3 + 1] *= BURST_DAMPING;
         this.velocities[i3 + 2] *= BURST_DAMPING;
-      } else if (this.mode === 'swirl') {
-        this.orbitAngle[i] += this.orbitSpeed[i] * dt;
-        this.orbitY[i] = Math.min(SWIRL_MAX_Y, this.orbitY[i] + this.orbitRise[i] * dt);
-        const yNorm = Math.max(0, this.orbitY[i]) / SWIRL_MAX_Y;
-        const r = this.orbitRadius[i] * (1 - yNorm * 0.4) + yNorm * 1.8;
-        this.positions[i3] = Math.cos(this.orbitAngle[i]) * r;
-        this.positions[i3 + 1] = this.orbitY[i];
-        this.positions[i3 + 2] = Math.sin(this.orbitAngle[i]) * r;
+      } else if (this.mode === 'scatter') {
+        const localMs = this.scatterElapsed - this.scatterDelay[i];
+        if (localMs <= 0) continue;
+        const ramp = easeInOutCubic(Math.min(1, localMs / SCATTER_RAMP_MS));
+        const age = localMs / 1000;
+        const slow = SCATTER_CRUISE + (1 - SCATTER_CRUISE) * Math.exp(-age / SCATTER_SLOWDOWN_S);
+        const f = ramp * slow;
+        // Soft lateral sway, like embers on warm air.
+        const ph = this.scatterPhase[i] + age * 1.3;
+        const vx = this.scatterVel[i3] * f + Math.sin(ph) * 0.18 * ramp;
+        const vy = this.scatterVel[i3 + 1] * f;
+        const vz = this.scatterVel[i3 + 2] * f + Math.cos(ph * 0.8) * 0.12 * ramp;
+        this.velocities[i3] = vx;
+        this.velocities[i3 + 1] = vy;
+        this.velocities[i3 + 2] = vz;
+        this.positions[i3] += vx * dt;
+        this.positions[i3 + 1] += vy * dt;
+        this.positions[i3 + 2] += vz * dt;
       } else {
         const particleK = k * this.kScales[i];
         let ramp = 1;
@@ -226,7 +267,7 @@ export class ParticleField {
         const blend = easing
           ? easing(Math.min(1, dt * particleK)) * ramp
           : (1 - Math.exp(-particleK * dt)) * ramp;
-        // While the pull is ramping up, the preserved swirl velocity carries motion
+        // While the pull is ramping up, the preserved drift velocity carries motion
         // (full inertia at ramp=0, fading to ambient sparkle by ramp=1).
         const inertia = this.targetEased ? 1 - ramp : 0;
         const sparkleStrength = this.sparkleAmp[i] * 0.08;

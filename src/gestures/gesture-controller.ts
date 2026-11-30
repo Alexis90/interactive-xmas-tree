@@ -7,6 +7,8 @@ export { DwellSelector } from './dwell-selector';
 
 export interface GestureHandle {
   dispose(): void;
+  /** The live camera stream, when hand tracking actually started (absent on the no-op handle). */
+  stream?: MediaStream;
 }
 
 const NOOP_HANDLE: GestureHandle = { dispose: () => {} };
@@ -73,11 +75,18 @@ async function loadMediaPipe(): Promise<HandsModule | null> {
   }
 }
 
+export interface GestureLoadOptions {
+  /** Fires once the camera request has been answered (before MediaPipe loads). */
+  onCameraResult?: (granted: boolean) => void;
+}
+
 export async function loadGestureController(
   callbacks: GestureCallbacks | (() => void),
+  opts: GestureLoadOptions = {},
 ): Promise<GestureHandle> {
   const cb: GestureCallbacks = typeof callbacks === 'function' ? { onPinch: callbacks } : callbacks;
   const stream = await requestCamera();
+  opts.onCameraResult?.(stream !== null);
   if (!stream) return NOOP_HANDLE;
 
   const mp = await loadMediaPipe();
@@ -117,11 +126,16 @@ export async function loadGestureController(
   // Append ?gesture-debug to the page URL to log what the hand tracker sees.
   const debug = typeof location !== 'undefined' && /[?&]gesture-debug\b/.test(location.search);
   let lastLogAt = 0;
+  let lastHandCount = -1;
   hands.onResults((results: HandsResults) => {
     const tracked: TrackedHand[] = (results.multiHandLandmarks ?? []).map((landmarks, i) => ({
       id: results.multiHandedness?.[i]?.label,
       landmarks,
     }));
+    if (tracked.length !== lastHandCount) {
+      lastHandCount = tracked.length;
+      cb.onHandCount?.(tracked.length);
+    }
     interpreter.process(tracked);
     if (debug && Date.now() - lastLogAt > 250) {
       lastLogAt = Date.now();
@@ -147,6 +161,7 @@ export async function loadGestureController(
   void video.play().then(() => pump());
 
   return {
+    stream,
     dispose: () => {
       disposed = true;
       try {

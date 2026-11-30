@@ -13,14 +13,18 @@ import { sampleTextPoints } from './scene/text-formation';
 import { detectDeviceTier, particleBudget } from './utils/device-tier';
 import { AudioManager } from './audio/audio-manager';
 import { DEFAULT_AUDIO_ASSETS } from './audio/assets';
-import { composeGreeting, type ChristmasTreeConfig } from './config';
+import { resolveGreeting, type ChristmasTreeConfig } from './config';
 import type { GestureHandle } from './gestures/gesture-controller';
+import { ControlsGuide, stageForPhase } from './ui/controls-guide';
+import { CameraHint, queryCameraPermission } from './ui/camera-hint';
 
 const POLAROID_ANCHOR_COUNT = 12;
 const TEXT_BOUNDS = { width: 10.5, height: 2.0 };
 const TEXT_Y_OFFSET = 3.8;
 // How long the fingertip must rest on a photo to select it.
 const PHOTO_DWELL_MS = 1000;
+// A burst of wheel ticks counts as one zoom interaction for the guide.
+const WHEEL_INTERACTION_GAP_MS = 800;
 
 export class App {
   private runtime: SceneRuntime;
@@ -43,6 +47,12 @@ export class App {
   private disposed = false;
   private audio: AudioManager;
   private unwireVisibility: (() => void) | null = null;
+  private guide: ControlsGuide;
+  private cameraHint: CameraHint | null = null;
+  private envelopeOpening = false;
+  private photoOpen = false;
+  private wheelHandler: (() => void) | null = null;
+  private dragHandler: ((e: PointerEvent) => void) | null = null;
 
   constructor(host: HTMLElement, config: ChristmasTreeConfig) {
     this.config = config;
@@ -72,6 +82,10 @@ export class App {
     this.backgroundLights = new BackgroundLights(this.runtime.scene, 240);
 
     this.audio = new AudioManager({ autoplayMusic: this.config.autoplayMusic });
+
+    const coarsePointer =
+      typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+    this.guide = new ControlsGuide(host, { gestures: config.gestures, touch: coarsePointer });
 
     this.phase = new PhaseMachine();
     this.wirePhases();
@@ -120,6 +134,7 @@ export class App {
       if (pointing && canSteer()) this.cameraController.resumeAutoRotate();
       pointing = false;
     };
+    const endCameraHint = this.startCameraHint();
     const handle = await loadGestureController({
       onPoint: (p) => {
         if (!p || !canSteer()) {
@@ -131,6 +146,7 @@ export class App {
           pointing = true;
           this.cameraController.pauseAutoRotate();
         }
+        this.guide.showActivity('point');
         ndc.set(p.x * 2 - 1, -(p.y * 2 - 1));
         const idx = this.polaroids.raycast(ndc, this.runtime.camera);
         const { progress, fire } = dwell.update(idx, performance.now());
@@ -139,29 +155,33 @@ export class App {
           pointing = false; // auto-rotate stays paused while the photo is open
           cursor.hide();
           dwell.reset();
-          void this.polaroids.select(idx, this.runtime.camera);
+          this.openPhoto(idx);
         }
       },
       onOpenPalm: () => {
-        if (this.phase.current() === 'explore' && this.polaroids.hasSelection()) {
-          void this.polaroids.deselect().then(() => this.cameraController.resumeAutoRotate());
-        }
+        if (this.phase.current() === 'explore' && this.polaroids.hasSelection()) this.closePhoto();
       },
       onPinch: () => {
         if (this.phase.current() === 'envelope') this.openEnvelope();
       },
       onOrbit: (dx, dy) => {
-        if (canSteer()) this.cameraController.gestureOrbit(dx, dy);
+        if (!canSteer()) return;
+        this.guide.showActivity('orbit');
+        this.cameraController.gestureOrbit(dx, dy);
       },
       onZoom: (scale) => {
-        if (canSteer()) this.cameraController.gestureZoom(scale);
+        if (!canSteer()) return;
+        this.guide.showActivity('zoom');
+        this.cameraController.gestureZoom(scale);
       },
+      onHandCount: (count) => this.guide.setHandCount(count),
       onActiveChange: (active) => {
         if (!canSteer()) return;
+        if (active) this.guide.notifyInteraction();
         if (active) this.cameraController.pauseAutoRotate();
         else this.cameraController.resumeAutoRotate();
       },
-    });
+    }, { onCameraResult: endCameraHint });
     // The component may have been torn down while MediaPipe was loading.
     const disposeAll: GestureHandle = {
       dispose: () => {
@@ -169,11 +189,61 @@ export class App {
         cursor.dispose();
       },
     };
-    if (this.disposed) disposeAll.dispose();
-    else this.gestureHandle = disposeAll;
+    if (this.disposed) {
+      disposeAll.dispose();
+      return;
+    }
+    this.gestureHandle = disposeAll;
+    // No camera / MediaPipe: drop the Hand tab from the guide.
+    if (handle.stream) this.guide.setCameraStream(handle.stream);
+    else this.guide.setGesturesAvailable(false);
+  }
+
+  /**
+   * Point the user at the browser's camera prompt / address-bar icon while it
+   * matters. Returns the callback to run once the camera request is answered.
+   */
+  private startCameraHint(): (granted: boolean) => void {
+    const hint = new CameraHint(this.hostElement);
+    this.cameraHint = hint;
+    let answered = false;
+    let status: PermissionStatus | null = null;
+    const onChange = (): void => {
+      if (status?.state === 'granted') hint.hide();
+    };
+    // Already-granted cameras resolve almost instantly, so a short delay keeps the
+    // hint from flashing; browsers without the Permissions API still get it.
+    const promptTimer = setTimeout(() => {
+      if (!answered && !this.disposed && hint.current() === null) hint.show('prompt');
+    }, 450);
+    void queryCameraPermission().then((s) => {
+      status = s;
+      if (!s || this.disposed) return;
+      s.addEventListener('change', onChange);
+      if (s.state === 'granted') clearTimeout(promptTimer);
+      else if (s.state === 'denied' && !answered) {
+        clearTimeout(promptTimer);
+        hint.show('denied');
+      }
+    });
+    return (granted) => {
+      answered = true;
+      clearTimeout(promptTimer);
+      if (granted) {
+        hint.hide();
+        status?.removeEventListener('change', onChange);
+      } else if (status && status.state !== 'denied') {
+        // Failed for another reason (no camera, device busy): nothing to unblock.
+        hint.hide();
+      } else if (hint.current() !== 'denied') {
+        hint.show('denied');
+      }
+    };
   }
 
   public openEnvelope(): void {
+    this.envelopeOpening = true;
+    this.syncGuide();
     this.audio.unlock();
     this.audio.play('envelope');
     void this.envelope.playOpen().then(() => this.phase.advance());
@@ -190,7 +260,31 @@ export class App {
     this.runtime.scene.add(ambient, envelopeKey, star, rim);
   }
 
+  private syncGuide(): void {
+    this.guide.setStage(
+      stageForPhase(this.phase.current(), { opening: this.envelopeOpening, photoOpen: this.photoOpen }),
+    );
+  }
+
+  private openPhoto(idx: number): void {
+    this.cameraController.pauseAutoRotate();
+    this.photoOpen = true;
+    this.guide.notifyInteraction();
+    this.syncGuide();
+    void this.polaroids.select(idx, this.runtime.camera);
+  }
+
+  private closePhoto(): void {
+    this.photoOpen = false;
+    this.guide.notifyInteraction();
+    this.syncGuide();
+    void this.polaroids.deselect().then(() => this.cameraController.resumeAutoRotate());
+  }
+
   private wirePhases(): void {
+    for (const p of ['envelope', 'burst', 'text', 'tornado', 'tree', 'photos', 'explore'] as const) {
+      this.phase.onEnter(p, () => this.syncGuide());
+    }
     this.phase.onEnter('burst', () => {
       this.particles.startBurst(this.envelope.getCenter());
       this.audio.play('whoosh');
@@ -198,7 +292,7 @@ export class App {
       void this.cameraController.playIntroPullback();
     });
     this.phase.onEnter('text', () => {
-      const pts = sampleTextPoints(composeGreeting(this.config.greetingText, this.config.firstName), this.particles.count, TEXT_BOUNDS);
+      const pts = sampleTextPoints(resolveGreeting(this.config), this.particles.count, TEXT_BOUNDS);
       for (let i = 1; i < pts.length; i += 3) pts[i] += TEXT_Y_OFFSET;
       this.particles.setTargets(pts);
       this.backgroundLights.setBrightness(2.1, 1600);
@@ -207,13 +301,14 @@ export class App {
       this.backgroundLights.setBrightness(1.0, 1400);
     });
     this.phase.onEnter('tornado', () => {
-      this.particles.startSwirl();
+      // Sentence dissolves gradually into the sky (no vanishing), then the tree gathers it.
+      this.particles.startScatter();
       this.audio.play('whoosh');
     });
     this.phase.onEnter('tree', () => {
       this.particles.setTargets(sampleTreePoints(this.particles.count), {
         kOverride: 0.45,
-        smoothMorphMs: 3600,
+        smoothMorphMs: 4200,
       });
       this.polaroids.attach();
       this.ornaments.startFadeIn();
@@ -237,26 +332,43 @@ export class App {
       }
       if (this.phase.current() !== 'explore') return;
       if (this.polaroids.hasSelection()) {
-        void this.polaroids.deselect().then(() => this.cameraController.resumeAutoRotate());
+        this.closePhoto();
         return;
       }
       const rect = canvas.getBoundingClientRect();
       this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       const idx = this.polaroids.raycast(this.pointer, this.runtime.camera);
-      if (idx !== null) {
-        this.cameraController.pauseAutoRotate();
-        void this.polaroids.select(idx, this.runtime.camera);
+      if (idx !== null) this.openPhoto(idx);
+      else {
+        // Start of an orbit drag.
+        this.guide.notifyInteraction();
+        this.guide.showActivity('orbit');
+      }
+    };
+
+    this.dragHandler = (e: PointerEvent): void => {
+      if (e.buttons && this.phase.current() === 'explore' && !this.polaroids.hasSelection()) {
+        this.guide.showActivity('orbit');
       }
     };
 
     this.keyHandler = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && this.polaroids.hasSelection()) {
-        void this.polaroids.deselect().then(() => this.cameraController.resumeAutoRotate());
-      }
+      if (e.key === 'Escape' && this.polaroids.hasSelection()) this.closePhoto();
+    };
+
+    let lastWheelAt = -Infinity;
+    this.wheelHandler = (): void => {
+      const now = Date.now();
+      if (this.phase.current() !== 'explore' || this.polaroids.hasSelection()) return;
+      if (now - lastWheelAt > WHEEL_INTERACTION_GAP_MS) this.guide.notifyInteraction();
+      this.guide.showActivity('zoom');
+      lastWheelAt = now;
     };
 
     canvas.addEventListener('pointerdown', this.pointerHandler);
+    canvas.addEventListener('wheel', this.wheelHandler, { passive: true });
+    canvas.addEventListener('pointermove', this.dragHandler);
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.keyHandler);
     }
@@ -267,6 +379,14 @@ export class App {
     if (this.canvas && this.pointerHandler) {
       this.canvas.removeEventListener('pointerdown', this.pointerHandler);
     }
+    if (this.canvas && this.wheelHandler) {
+      this.canvas.removeEventListener('wheel', this.wheelHandler);
+    }
+    if (this.canvas && this.dragHandler) {
+      this.canvas.removeEventListener('pointermove', this.dragHandler);
+    }
+    this.guide.dispose();
+    this.cameraHint?.dispose();
     if (this.keyHandler && typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.keyHandler);
     }

@@ -38,6 +38,8 @@ export interface GestureCallbacks {
   onPoint?: (p: { x: number; y: number } | null) => void;
   /** Fired once when an open palm has been held for OPEN_PALM_HOLD_MS. */
   onOpenPalm?: () => void;
+  /** Fired when the number of hands the tracker sees changes. */
+  onHandCount?: (count: number) => void;
 }
 
 // Hysteresis so a pinch held near the threshold doesn't flicker on/off.

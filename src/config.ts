@@ -8,8 +8,15 @@ export const PALETTE = {
 
 export interface ChristmasTreeConfig {
   photos: string[];
-  greetingText: string;
-  /** Optional recipient first name; the greeting becomes "NAME, thank you for...". */
+  /**
+   * The full sentence written in particles, used exactly as given
+   * (e.g. "Alexis, thank you for a wonderful year"). Takes precedence over
+   * `greetingText` / `firstName`. Falls back to DEFAULT_GREETING.
+   */
+  greeting?: string;
+  /** @deprecated Prefer `greeting`. Sentence body, combined with `firstName`. */
+  greetingText?: string;
+  /** @deprecated Prefer `greeting`. Recipient first name; prefixes `greetingText`. */
   firstName?: string;
   /** Optional custom wax-seal logo: an SVG URL / path, or raw `<svg>` markup. */
   sealLogo?: string;
@@ -21,10 +28,27 @@ export interface ChristmasTreeConfig {
 
 export const DEFAULT_CONFIG: ChristmasTreeConfig = {
   photos: [],
-  greetingText: 'Thank you for a wonderful year',
   gestures: false,
   autoplayMusic: true,
 };
+
+/** Sentence shown when the parent passes no greeting at all. */
+export const DEFAULT_GREETING = 'Alexis, thank you for a wonderful year';
+
+const LEGACY_GREETING_BODY = 'Thank you for a wonderful year';
+
+/**
+ * The sentence to write in particles: the parent's full `greeting` if given,
+ * else the legacy `firstName` + `greetingText` combination, else DEFAULT_GREETING.
+ */
+export function resolveGreeting(config: Pick<ChristmasTreeConfig, 'greeting' | 'greetingText' | 'firstName'>): string {
+  const full = config.greeting?.trim();
+  if (full) return full;
+  const body = config.greetingText?.trim();
+  const name = config.firstName?.trim();
+  if (!body && !name) return DEFAULT_GREETING;
+  return composeGreeting(body || LEGACY_GREETING_BODY, name);
+}
 
 /**
  * Builds the particle greeting. With a first name, "Thank you for a wonderful year"
