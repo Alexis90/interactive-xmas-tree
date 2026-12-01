@@ -163,7 +163,8 @@ Attributes are read **when the element is attached**. To change them, remove the
 | Attribute        | JS option       | Default                              | Description |
 | ---------------- | --------------- | ------------------------------------ | ----------- |
 | `photos`         | `photos`        | `[]`                                 | JSON array of image URLs (20–40 recommended). Images from another domain must be served with CORS headers. |
-| `greeting`       | `greeting`      | `"Alexis, thank you for a wonderful year"` | The full sentence written in particles, used exactly as given. Keep it short (about 6–8 words) so it stays readable. |
+| `greeting`       | `greeting`      | `"Alexis, thank you for a wonderful year"` (in the chosen `language`) | The full sentence written in particles, used exactly as given. It wraps onto several centred lines when it doesn't fit the screen width (phones, long sentences); Chinese wraps between characters. Shorter sentences stay bigger and easier to read. |
+| `language`       | `language`      | `"en"`                               | Language of the on-screen guides (controls guide, camera hint, sound hint) and of the default greeting: `en`, `fr`, `zh`, `es` or `ru`. Regional tags such as `fr-FR` or `zh-CN` are accepted; anything else falls back to English. |
 | `first-name`     | `firstName`     | none                                 | *Deprecated, use `greeting`.* Recipient's first name, prefixed to `greeting-text`. Ignored when `greeting` is set. |
 | `greeting-text`  | `greetingText`  | `"Thank you for a wonderful year"`   | *Deprecated, use `greeting`.* Sentence body combined with `first-name`. Ignored when `greeting` is set. |
 | `seal-logo`      | `sealLogo`      | gold star                            | Custom wax-seal logo: SVG URL or path (raw `<svg>` markup also accepted). Fitted inside the round seal in its own colours. Falls back to the star if it can't load (cross-origin URLs need CORS). |
@@ -179,14 +180,14 @@ The experience runs in stages: **envelope → burst → greeting → tree → ex
 
 ### On-screen guide
 
-A small "How to explore" window in the bottom-left corner (bottom-centre on phones) shows the controls for the current stage, each with an animated illustration:
+A small "How to explore" window in the bottom-left corner (bottom-centre on phones, where it starts folded into its button) shows the controls for the current stage, each with an animated illustration:
 
 - **Envelope:** how to open it (pinch, click or tap).
 - **Tree formed:** orbit, zoom and open a photo. While you're idle it rotates through them; while you orbit, zoom or point, it jumps to that tip and holds it until you've been idle for a few seconds.
 - **Photo open:** how to release the photo.
 - **Transitions** (burst, greeting, spiral): hidden.
 
-With `gestures="true"` it starts on the **Hand** tab and shows a small mirrored camera preview. While the camera is on, the guide stays open. If the camera is unavailable, the Hand tab disappears and the guide minimises itself after a few interactions or 20 seconds of exploring. The "How to explore" button brings it back.
+With `gestures="true"` it starts on the **Hand** tab and shows a small mirrored camera preview. While the camera is on, the guide stays open (on phones it stays folded until tapped). If the camera is unavailable, the Hand tab disappears and the guide minimises itself after a few interactions or 20 seconds of exploring. The "How to explore" button brings it back.
 
 ### Mouse, touch & keyboard
 

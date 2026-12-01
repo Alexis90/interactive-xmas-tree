@@ -11,6 +11,22 @@ function easeInOutQuint(t: number): number {
   return t < 0.5 ? 16 * t * t * t * t * t : 1 - Math.pow(-2 * t + 2, 5) / 2;
 }
 
+/**
+ * Camera distance at which a box of the given half-extents (centred on the view
+ * axis) fits in view at the camera's current aspect, never closer than `minDistance`.
+ * Keeps the envelope / tree / greeting fully visible on portrait phone screens.
+ */
+export function fitDistance(
+  camera: THREE.PerspectiveCamera,
+  halfWidth: number,
+  halfHeight: number,
+  minDistance: number,
+): number {
+  const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+  const aspect = camera.aspect > 0 ? camera.aspect : 1;
+  return Math.max(minDistance, halfHeight / tanV, halfWidth / (tanV * aspect));
+}
+
 export class CameraController {
   private camera: THREE.PerspectiveCamera;
   private canvas: HTMLCanvasElement;
@@ -22,9 +38,9 @@ export class CameraController {
     this.canvas = canvas;
   }
 
-  public playIntroPullback(): Promise<void> {
+  public playIntroPullback(distance = 10.5): Promise<void> {
     const start = this.camera.position.clone();
-    const end = new THREE.Vector3(0, 3.6, 10.5);
+    const end = new THREE.Vector3(0, 3.6, distance);
     const startTarget = new THREE.Vector3(0, 0, 0);
     const endTarget = new THREE.Vector3(0, 3.6, 0);
     const currentTarget = new THREE.Vector3();
@@ -56,8 +72,9 @@ export class CameraController {
     this.orbit.autoRotate = true;
     this.orbit.autoRotateSpeed = 0.25;
     this.orbit.minDistance = 7;
-    this.orbit.maxDistance = 24;
     this.orbit.target.set(0, 3.6, 0);
+    // Portrait screens start further back to fit the tree; leave room to zoom out from there.
+    this.orbit.maxDistance = Math.max(24, this.camera.position.distanceTo(this.orbit.target) * 1.4);
     this.orbit.update();
   }
 

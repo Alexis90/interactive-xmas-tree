@@ -10,6 +10,8 @@
  */
 export type CameraHintMode = 'prompt' | 'denied';
 
+import { normalizeLanguage, stringsFor, type Strings } from '../i18n';
+
 const DENIED_AUTO_HIDE_MS = 14000;
 
 const STYLES = `
@@ -65,17 +67,6 @@ const ARROW_SVG = `
   <path d="M7 18 L 7 5 L 20 4"/>
 </svg>`;
 
-const COPY: Record<CameraHintMode, { title: string; text: string }> = {
-  prompt: {
-    title: 'Allow your camera',
-    text: 'Click “Allow” in the browser prompt up here to steer the tree with hand gestures — the full experience. Video never leaves your device.',
-  },
-  denied: {
-    title: 'Camera is blocked',
-    text: 'Click the camera icon next to the address bar, choose “Allow”, then reload to steer the tree with your hands.',
-  },
-};
-
 export class CameraHint {
   private root: HTMLDivElement;
   private titleEl: HTMLElement;
@@ -83,10 +74,14 @@ export class CameraHint {
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
   private removeTimer: ReturnType<typeof setTimeout> | null = null;
   private mode: CameraHintMode | null = null;
+  private copy: Strings['cameraHint'];
 
-  constructor(host: HTMLElement) {
+  constructor(host: HTMLElement, language?: string) {
+    const lang = normalizeLanguage(language);
+    this.copy = stringsFor(lang).cameraHint;
     this.root = document.createElement('div');
     this.root.className = 'cam-hint';
+    this.root.setAttribute('lang', lang);
     this.root.setAttribute('role', 'status');
     this.root.setAttribute('aria-live', 'polite');
     this.root.hidden = true;
@@ -94,7 +89,7 @@ export class CameraHint {
       <div class="cam-hint-card">
         <p class="cam-hint-title"></p>
         <p class="cam-hint-text"></p>
-        <button type="button" class="cam-hint-close" aria-label="Dismiss camera hint">×</button>
+        <button type="button" class="cam-hint-close" aria-label="${this.copy.dismiss}">×</button>
       </div>`;
     this.titleEl = this.root.querySelector('.cam-hint-title')!;
     this.textEl = this.root.querySelector('.cam-hint-text')!;
@@ -109,8 +104,8 @@ export class CameraHint {
   public show(mode: CameraHintMode): void {
     this.clearTimers();
     this.mode = mode;
-    this.titleEl.textContent = COPY[mode].title;
-    this.textEl.textContent = COPY[mode].text;
+    this.titleEl.textContent = this.copy[mode].title;
+    this.textEl.textContent = this.copy[mode].text;
     this.root.hidden = false;
     // Next frame so the fade-in transition runs.
     requestAnimationFrame(() => this.root.classList.add('is-visible'));

@@ -164,3 +164,32 @@ describe('ControlsGuide', () => {
     expect(host.querySelector('.ctg')).toBeNull();
   });
 });
+
+describe('ControlsGuide on a small screen', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  function makeSized(width: number, opts: Partial<ConstructorParameters<typeof ControlsGuide>[1]> = {}) {
+    const host = document.createElement('div');
+    Object.defineProperty(host, 'clientWidth', { value: width, configurable: true });
+    document.body.appendChild(host);
+    return new ControlsGuide(host, { gestures: true, touch: true, ...opts });
+  }
+
+  it('starts folded on a phone-sized host', () => {
+    const guide = makeSized(390);
+    expect(guide.isCollapsed()).toBe(true);
+    expect(guide.root.classList.contains('is-compact')).toBe(true);
+  });
+
+  it('stays folded when the camera starts on a phone', () => {
+    const guide = makeSized(390);
+    guide.setCameraStream({} as MediaStream);
+    expect(guide.isCollapsed()).toBe(true);
+  });
+
+  it('starts open on a large host', () => {
+    expect(makeSized(1280).isCollapsed()).toBe(false);
+  });
+});

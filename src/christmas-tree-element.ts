@@ -1,5 +1,6 @@
 import { DEFAULT_CONFIG, type ChristmasTreeConfig } from './config';
 import { App } from './app';
+import { normalizeLanguage, stringsFor } from './i18n';
 
 function parsePhotos(raw: string | null): string[] {
   if (!raw) return DEFAULT_CONFIG.photos;
@@ -23,7 +24,7 @@ const SHADOW_STYLE = `
   :host { display: block; position: relative; width: 100%; height: 100%; background: #041510; overflow: hidden; }
   .canvas-host { position: absolute; inset: 0; width: 100%; height: 100%; }
   .mute-toggle {
-    position: absolute; top: 16px; right: 16px;
+    position: absolute; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right));
     width: 28px; height: 28px;
     background: transparent; border: none; padding: 0;
     cursor: pointer; opacity: 0.6; transition: opacity 180ms ease;
@@ -41,7 +42,8 @@ const SHADOW_STYLE = `
   .mute-toggle.is-nudging::after { animation-delay: 1.2s; }
   .sound-hint {
     position: absolute; top: 14px; right: 56px; z-index: 4;
-    padding: 7px 12px; border-radius: 999px; white-space: nowrap;
+    width: max-content; max-width: min(340px, calc(100% - 76px)); box-sizing: border-box;
+    padding: 7px 12px; border-radius: 18px;
     background: rgba(4, 21, 16, 0.88); border: 1px solid rgba(231, 201, 138, 0.45);
     color: #fff9ec; font: 500 13px/1.2 Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); cursor: pointer;
@@ -63,6 +65,9 @@ const SHADOW_STYLE = `
     75% { transform: rotate(-12deg); }
     82% { transform: rotate(10deg); }
     89% { transform: rotate(-6deg); }
+  }
+  @media (max-width: 480px) {
+    .sound-hint { font-size: 12px; padding: 6px 10px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .mute-toggle.is-nudging, .mute-toggle.is-nudging::before, .mute-toggle.is-nudging::after { animation: none; }
@@ -106,11 +111,13 @@ export class ChristmasTreeElement extends HTMLElement {
       firstName: this.getAttribute('first-name') ?? undefined,
       sealLogo: this.getAttribute('seal-logo') ?? undefined,
       musicUrl: this.getAttribute('music-url') ?? undefined,
+      language: normalizeLanguage(this.getAttribute('language')),
       gestures: parseBool(this.getAttribute('gestures'), DEFAULT_CONFIG.gestures),
       autoplayMusic: parseBool(this.getAttribute('autoplay-music'), DEFAULT_CONFIG.autoplayMusic),
     };
 
     const root = this.shadowRoot!;
+    const copy = stringsFor(this.config.language);
     if (root.childNodes.length === 0) {
       const style = document.createElement('style');
       style.textContent = SHADOW_STYLE;
@@ -120,7 +127,7 @@ export class ChristmasTreeElement extends HTMLElement {
       root.appendChild(this.canvasHost);
       this.muteButton = document.createElement('button');
       this.muteButton.className = 'mute-toggle';
-      this.muteButton.setAttribute('aria-label', 'Toggle sound');
+      this.muteButton.setAttribute('aria-label', copy.toggleSound);
       this.muteButton.innerHTML = SVG_MUTED;
       const toggle = (): void => {
         this.stopSoundNudge();
@@ -133,7 +140,8 @@ export class ChristmasTreeElement extends HTMLElement {
       this.soundHint = document.createElement('div');
       this.soundHint.className = 'sound-hint';
       this.soundHint.setAttribute('role', 'status');
-      this.soundHint.textContent = '🔊 Turn on sound for the full experience';
+      this.soundHint.setAttribute('lang', this.config.language!);
+      this.soundHint.textContent = copy.soundHint;
       this.soundHint.addEventListener('click', toggle);
       root.appendChild(this.soundHint);
       this.nudgeTimer = setTimeout(() => this.startSoundNudge(), SOUND_NUDGE_DELAY_MS);

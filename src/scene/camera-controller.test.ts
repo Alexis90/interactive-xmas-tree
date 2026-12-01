@@ -43,3 +43,18 @@ describe('tornadoPoints', () => {
     }
   });
 });
+
+describe('fitDistance', () => {
+  it('keeps the default distance on a wide screen and backs off on a portrait one', async () => {
+    const THREE = await import('three');
+    const { fitDistance } = await import('./camera-controller');
+    const wide = new THREE.PerspectiveCamera(55, 16 / 9);
+    const tall = new THREE.PerspectiveCamera(55, 390 / 844);
+    expect(fitDistance(wide, 4, 4.4, 10.5)).toBe(10.5);
+    const d = fitDistance(tall, 4, 4.4, 10.5);
+    expect(d).toBeGreaterThan(10.5);
+    // At that distance the half-width is visible.
+    const halfW = d * Math.tan(THREE.MathUtils.degToRad(27.5)) * tall.aspect;
+    expect(halfW).toBeGreaterThanOrEqual(4 - 1e-9);
+  });
+});

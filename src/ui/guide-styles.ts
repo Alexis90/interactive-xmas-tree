@@ -4,17 +4,19 @@ export const GUIDE_STYLES = `
   --ctg-gold: #e7c98a;
   --ctg-ivory: #fff9ec;
   --ctg-muted: rgba(255, 249, 236, 0.76);
-  position: absolute; left: 24px; bottom: 24px; z-index: 3;
+  position: absolute; left: 24px; bottom: max(24px, env(safe-area-inset-bottom)); z-index: 3;
+  max-width: calc(100% - 48px); pointer-events: none;
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--ctg-ivory);
   transition: opacity 600ms ease, visibility 0s linear 0s;
 }
 .ctg.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 400ms ease, visibility 0s linear 400ms; }
+.ctg-card, .ctg-pill { pointer-events: auto; }
 :where(.ctg button) { font: inherit; color: inherit; cursor: pointer; }
 .ctg button:focus-visible { outline: 2px solid var(--ctg-gold); outline-offset: 2px; }
 
 .ctg-card {
-  width: 320px; box-sizing: border-box; padding: 14px; border-radius: 18px;
+  width: 340px; max-width: 100%; box-sizing: border-box; padding: 14px; border-radius: 18px;
   background: rgba(4, 45, 33, 0.82); border: 1px solid rgba(216, 180, 106, 0.45);
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
@@ -24,10 +26,10 @@ export const GUIDE_STYLES = `
 .ctg:not(.is-collapsed) .ctg-pill { display: none; }
 
 .ctg-head { display: flex; align-items: center; gap: 8px; }
-.ctg-title { flex: 1; white-space: nowrap; font-family: 'Cormorant Garamond', Georgia, serif; font-size: 19px; font-weight: 600; color: var(--ctg-gold); }
+.ctg-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: 'Cormorant Garamond', Georgia, serif; font-size: 19px; font-weight: 600; color: var(--ctg-gold); }
 .ctg-modes { display: flex; padding: 3px; border-radius: 999px; background: rgba(255, 249, 236, 0.08); }
 .ctg-modes[hidden] { display: none; }
-.ctg-mode { height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; font-size: 12px; font-weight: 500; color: rgba(255, 249, 236, 0.8); }
+.ctg-mode { height: 30px; padding: 0 12px; white-space: nowrap; border: 0; border-radius: 999px; background: transparent; font-size: 12px; font-weight: 500; color: rgba(255, 249, 236, 0.8); }
 .ctg-mode[aria-pressed="true"] { background: var(--ctg-gold); color: #041510; }
 .ctg-icon-btn { width: 36px; height: 36px; flex-shrink: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ctg-muted); display: flex; align-items: center; justify-content: center; }
 .ctg-icon-btn svg { width: 18px; height: 18px; }
@@ -65,16 +67,19 @@ export const GUIDE_STYLES = `
 .ctg-cam-hint { color: var(--ctg-muted); }
 
 .ctg-pill {
-  height: 52px; padding: 0 20px 0 8px; display: flex; align-items: center; gap: 10px;
+  min-height: 52px; width: fit-content; max-width: 100%; box-sizing: border-box; padding: 8px 20px 8px 8px; display: flex; align-items: center; gap: 10px; text-align: start;
   border-radius: 999px; border: 1px solid rgba(216, 180, 106, 0.5); background: rgba(4, 45, 33, 0.82);
   font-size: 14px; font-weight: 500; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
 }
-.ctg-pill-icon { width: 36px; height: 36px; border-radius: 50%; background: var(--ctg-gold); color: #041510; display: flex; align-items: center; justify-content: center; animation: g-glow 2.4s ease-in-out infinite; }
+.ctg-pill-icon { flex-shrink: 0; width: 36px; height: 36px; border-radius: 50%; background: var(--ctg-gold); color: #041510; display: flex; align-items: center; justify-content: center; animation: g-glow 2.4s ease-in-out infinite; }
 .ctg-pill-icon svg { width: 20px; height: 20px; }
 
 /* Phone / narrow host: full-width card at the bottom, illustration beside the text. */
-.ctg.is-compact { left: 12px; right: 12px; bottom: 16px; }
+.ctg.is-compact { left: 12px; right: 12px; bottom: max(16px, env(safe-area-inset-bottom)); max-width: none; }
+.ctg.is-compact .ctg-step-title { font-size: 14px; }
+.ctg.is-compact .ctg-step-desc { font-size: 12.5px; }
+.ctg.is-compact .ctg-pill { min-height: 48px; font-size: 13px; }
 .ctg.is-compact .ctg-card { width: auto; padding: 12px; gap: 10px; }
 .ctg.is-compact .ctg-body { flex-direction: row; align-items: center; }
 .ctg.is-compact .ctg-stage { width: 92px; height: 92px; flex-shrink: 0; }

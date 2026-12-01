@@ -1,6 +1,6 @@
 {
   "name": "interactive-christmas-tree",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "An embeddable 3D interactive Christmas tree Web Component.",
   "author": "alexis90 (https://github.com/alexis90)",
   "license": "MIT",

@@ -1,6 +1,7 @@
 import { ILLUSTRATIONS, ICON_CHEVRON_DOWN, ICON_HAND, ICON_NEXT, ICON_PREV, type IllustrationKey } from './guide-illustrations';
 import { GUIDE_STYLES } from './guide-styles';
 import type { Phase } from '../sequence/state-machine';
+import { normalizeLanguage, stringsFor, type Language, type Strings } from '../i18n';
 
 /** What the scene is doing, from the guide's point of view. */
 export type GuideStage = 'envelope' | 'transition' | 'explore' | 'photo';
@@ -12,40 +13,18 @@ export interface GuideStep {
   desc: string;
 }
 
-const STEPS: Record<GuideMode, Record<Exclude<GuideStage, 'transition'>, GuideStep[]>> = {
-  hand: {
-    envelope: [{ key: 'pinch', title: 'Pinch to open', desc: 'Touch your thumb and index fingertips together, or just click / tap.' }],
-    explore: [
-      { key: 'pinchdrag', title: 'Pinch & drag to orbit', desc: 'Hold a pinch and move your hand to turn around the tree.' },
-      { key: 'twohand', title: 'Pinch with both hands to zoom', desc: 'Move your hands apart to zoom in, together to zoom out.' },
-      { key: 'point', title: 'Point & hold to open a photo', desc: 'Aim at a Polaroid with your index finger and hold still for 1 second.' },
-    ],
-    photo: [{ key: 'palm', title: 'Open palm to release the photo', desc: 'Show a flat, open hand for half a second.' }],
-  },
-  mouse: {
-    envelope: [{ key: 'click', title: 'Click or tap to open', desc: 'Anywhere on the envelope.' }],
-    explore: [
-      { key: 'drag', title: 'Drag to orbit', desc: 'Click and drag to turn around the tree.' },
-      { key: 'scroll', title: 'Scroll to zoom', desc: 'Use the mouse wheel to zoom in and out.' },
-      { key: 'clickphoto', title: 'Click a photo to open it', desc: 'Click any Polaroid to enlarge it.' },
-    ],
-    photo: [{ key: 'click', title: 'Click again to release the photo', desc: 'Or press Esc.' }],
-  },
-  touch: {
-    envelope: [{ key: 'tap', title: 'Tap to open', desc: 'Anywhere on the envelope.' }],
-    explore: [
-      { key: 'swipe', title: 'Swipe to orbit', desc: 'Drag one finger across the screen to turn around the tree.' },
-      { key: 'twofinger', title: 'Pinch with two fingers to zoom', desc: 'Spread your fingers to zoom in, pinch to zoom out.' },
-      { key: 'tapphoto', title: 'Tap a photo to open it', desc: 'Tap any Polaroid to enlarge it.' },
-    ],
-    photo: [{ key: 'tap', title: 'Tap again to release the photo', desc: 'Anywhere on the screen.' }],
-  },
+// Illustration for each tip; the copy comes from the language strings, in the same order.
+const STEP_KEYS: Record<GuideMode, Record<Exclude<GuideStage, 'transition'>, IllustrationKey[]>> = {
+  hand: { envelope: ['pinch'], explore: ['pinchdrag', 'twohand', 'point'], photo: ['palm'] },
+  mouse: { envelope: ['click'], explore: ['drag', 'scroll', 'clickphoto'], photo: ['click'] },
+  touch: { envelope: ['tap'], explore: ['swipe', 'twofinger', 'tapphoto'], photo: ['tap'] },
 };
 
 /** Tips for a mode and stage. Empty while the scene is transitioning (the guide is hidden then). */
-export function stepsFor(mode: GuideMode, stage: GuideStage): GuideStep[] {
+export function stepsFor(mode: GuideMode, stage: GuideStage, language?: string): GuideStep[] {
   if (stage === 'transition') return [];
-  return STEPS[mode][stage];
+  const copy = stringsFor(language).steps[mode][stage];
+  return STEP_KEYS[mode][stage].map((key, i) => ({ key, ...copy[i] }));
 }
 
 /** What the user is doing right now, so the guide can show the matching tip. */
@@ -65,6 +44,8 @@ export interface ControlsGuideOptions {
   gestures: boolean;
   /** Touch device: the pointer tab reads "Touch" and shows touch tips. */
   touch: boolean;
+  /** UI language ('en' | 'fr' | 'zh' | 'es' | 'ru'); falls back to English. */
+  language?: string;
   /** Milliseconds between tips while exploring. */
   rotateMs?: number;
   /** Auto-minimise after this many interactions while exploring. */
@@ -76,6 +57,8 @@ export interface ControlsGuideOptions {
 }
 
 const COMPACT_MAX_WIDTH = 560;
+// Phones: start with the guide folded into its "How to explore" button.
+const FOLD_BY_DEFAULT_MAX_WIDTH = 560;
 
 /**
  * A small corner window that shows the controls for the current stage of the scene,
@@ -83,7 +66,12 @@ const COMPACT_MAX_WIDTH = 560;
  */
 export class ControlsGuide {
   public readonly root: HTMLDivElement;
-  private opts: Required<ControlsGuideOptions>;
+  private opts: Required<Omit<ControlsGuideOptions, 'language'>>;
+  private language: Language;
+  private copy: Strings;
+  private sizeKnown = false;
+  /** Folded because the screen is small: the camera turning on doesn't re-open it. */
+  private foldedForSmallScreen = false;
   private stage: GuideStage = 'envelope';
   private mode: GuideMode;
   private gesturesAvailable: boolean;
@@ -117,25 +105,30 @@ export class ControlsGuide {
   };
 
   constructor(private host: HTMLElement, options: ControlsGuideOptions) {
-    this.opts = { rotateMs: 4500, collapseAfterInteractions: 3, collapseAfterMs: 20000, idleResumeMs: 3000, ...options };
+    const { language, ...rest } = options;
+    this.opts = { rotateMs: 4500, collapseAfterInteractions: 3, collapseAfterMs: 20000, idleResumeMs: 3000, ...rest };
+    this.language = normalizeLanguage(language);
+    this.copy = stringsFor(this.language);
+    const g = this.copy.guide;
     this.gesturesAvailable = options.gestures;
     this.mode = options.gestures ? 'hand' : this.pointerMode();
 
     this.root = document.createElement('div');
     this.root.className = 'ctg';
+    this.root.setAttribute('lang', this.language);
     this.root.innerHTML = `
 <style>${GUIDE_STYLES}</style>
-<button type="button" class="ctg-pill" aria-label="Show controls guide">
-  <span class="ctg-pill-icon">${ICON_HAND}</span>How to explore
+<button type="button" class="ctg-pill" aria-label="${g.show}">
+  <span class="ctg-pill-icon">${ICON_HAND}</span><span class="ctg-pill-label">${g.title}</span>
 </button>
-<aside class="ctg-card" aria-label="Controls guide">
+<aside class="ctg-card" aria-label="${g.label}">
   <div class="ctg-head">
-    <span class="ctg-title">How to explore</span>
-    <div class="ctg-modes" role="group" aria-label="Input method">
+    <span class="ctg-title">${g.title}</span>
+    <div class="ctg-modes" role="group" aria-label="${g.inputMethod}">
       <button type="button" class="ctg-mode" data-mode="pointer"></button>
-      <button type="button" class="ctg-mode" data-mode="hand">Hand</button>
+      <button type="button" class="ctg-mode" data-mode="hand">${g.hand}</button>
     </div>
-    <button type="button" class="ctg-icon-btn ctg-min" aria-label="Minimise guide">${ICON_CHEVRON_DOWN}</button>
+    <button type="button" class="ctg-icon-btn ctg-min" aria-label="${g.minimise}">${ICON_CHEVRON_DOWN}</button>
   </div>
   <div class="ctg-body">
     <div class="ctg-stage"></div>
@@ -143,14 +136,14 @@ export class ControlsGuide {
   </div>
   <div class="ctg-nav">
     <div class="ctg-dots"></div>
-    <button type="button" class="ctg-icon-btn ctg-prev" aria-label="Previous tip">${ICON_PREV}</button>
-    <button type="button" class="ctg-icon-btn ctg-next" aria-label="Next tip">${ICON_NEXT}</button>
+    <button type="button" class="ctg-icon-btn ctg-prev" aria-label="${g.prevTip}">${ICON_PREV}</button>
+    <button type="button" class="ctg-icon-btn ctg-next" aria-label="${g.nextTip}">${ICON_NEXT}</button>
   </div>
   <div class="ctg-cam" hidden>
     <div class="ctg-cam-view"><video muted playsinline autoplay></video></div>
     <div class="ctg-cam-text">
-      <span class="ctg-cam-status"><span class="ctg-cam-dot"></span><span class="ctg-cam-label">Starting camera…</span></span>
-      <span class="ctg-cam-hint">Your movements are mirrored</span>
+      <span class="ctg-cam-status"><span class="ctg-cam-dot"></span><span class="ctg-cam-label">${g.cameraStarting}</span></span>
+      <span class="ctg-cam-hint">${g.cameraMirrored}</span>
     </div>
   </div>
 </aside>`;
@@ -170,7 +163,7 @@ export class ControlsGuide {
       video: q('video'),
     };
     this.el.video.muted = true;
-    this.el.pointerBtn.textContent = options.touch ? 'Touch' : 'Mouse';
+    this.el.pointerBtn.textContent = options.touch ? g.touch : g.mouse;
 
     q<HTMLButtonElement>('.ctg-pill').addEventListener('click', () => this.setCollapsed(false, true));
     q<HTMLButtonElement>('.ctg-min').addEventListener('click', () => this.setCollapsed(true, true));
@@ -195,7 +188,7 @@ export class ControlsGuide {
   }
 
   public currentStep(): GuideStep | null {
-    const list = stepsFor(this.mode, this.stage);
+    const list = this.steps();
     return list.length ? list[this.stepIndex(list)] : null;
   }
 
@@ -251,7 +244,7 @@ export class ControlsGuide {
   public setCameraStream(stream: MediaStream | null): void {
     // With the camera on, the user is learning hand gestures: keep the guide open.
     this.cameraActive = stream !== null;
-    if (this.cameraActive && this.collapsed && !this.userToggled) {
+    if (this.cameraActive && this.collapsed && !this.userToggled && !this.foldedForSmallScreen) {
       this.collapsed = false;
       this.syncRotation();
       this.render();
@@ -263,12 +256,12 @@ export class ControlsGuide {
     } catch {
       // happy-dom / older browsers: the thumbnail is optional.
     }
-    this.el.camStatus.textContent = stream ? 'Show your hand to the camera' : 'Starting camera…';
+    this.el.camStatus.textContent = stream ? this.copy.guide.cameraShowHand : this.copy.guide.cameraStarting;
   }
 
   public setHandCount(count: number): void {
     this.el.cam.classList.toggle('has-hand', count > 0);
-    this.el.camStatus.textContent = count > 0 ? 'Hand detected' : 'Show your hand to the camera';
+    this.el.camStatus.textContent = count > 0 ? this.copy.guide.cameraHandDetected : this.copy.guide.cameraShowHand;
   }
 
   /** Counts a successful interaction (orbit, zoom, photo open / close); auto-minimises after a few. */
@@ -288,6 +281,10 @@ export class ControlsGuide {
   }
 
   // ---- internals ----
+
+  private steps(): GuideStep[] {
+    return stepsFor(this.mode, this.stage, this.language);
+  }
 
   private pointerMode(): GuideMode {
     return this.opts.touch ? 'touch' : 'mouse';
@@ -330,7 +327,7 @@ export class ControlsGuide {
   }
 
   private go(i: number, byUser = false): void {
-    const n = stepsFor(this.mode, this.stage).length;
+    const n = this.steps().length;
     if (!n) return;
     this.index = ((i % n) + n) % n;
     if (byUser) this.syncRotation(); // restart the clock so the chosen tip stays up
@@ -359,6 +356,14 @@ export class ControlsGuide {
     const update = (): void => {
       const w = this.host.clientWidth;
       this.root.classList.toggle('is-compact', w > 0 && w <= COMPACT_MAX_WIDTH);
+      // First time the size is known: fold the details away on a phone-sized screen.
+      if (w > 0 && !this.sizeKnown) {
+        this.sizeKnown = true;
+        if (w <= FOLD_BY_DEFAULT_MAX_WIDTH && !this.userToggled) {
+          this.foldedForSmallScreen = true;
+          this.setCollapsed(true, false);
+        }
+      }
     };
     update();
     if (typeof ResizeObserver !== 'undefined') {
@@ -378,7 +383,7 @@ export class ControlsGuide {
     this.el.handBtn.setAttribute('aria-pressed', String(this.mode === 'hand'));
     this.el.cam.hidden = !(this.gesturesAvailable && this.mode === 'hand');
 
-    const list = stepsFor(this.mode, this.stage);
+    const list = this.steps();
     if (!list.length) return; // hidden; keep the last tip on screen while it fades out
     const i = this.stepIndex(list);
     const step = list[i];
@@ -399,7 +404,7 @@ export class ControlsGuide {
           const b = document.createElement('button');
           b.type = 'button';
           b.className = 'ctg-dot';
-          b.setAttribute('aria-label', `Tip ${j + 1}: ${s.title}`);
+          b.setAttribute('aria-label', this.copy.guide.tip(j + 1, s.title));
           b.addEventListener('click', () => this.go(j, true));
           return b;
         }),

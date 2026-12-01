@@ -4,7 +4,7 @@ import { PhaseMachine } from './sequence/state-machine';
 import { wireVisibilityToPhase } from './sequence/visibility-wire';
 import { ParticleField } from './scene/particles';
 import { Envelope } from './scene/envelope';
-import { CameraController } from './scene/camera-controller';
+import { CameraController, fitDistance } from './scene/camera-controller';
 import { Polaroids } from './scene/polaroids';
 import { Ornaments } from './scene/ornaments';
 import { BackgroundLights } from './scene/background-lights';
@@ -19,8 +19,15 @@ import { ControlsGuide, stageForPhase } from './ui/controls-guide';
 import { CameraHint, queryCameraPermission } from './ui/camera-hint';
 
 const POLAROID_ANCHOR_COUNT = 12;
-const TEXT_BOUNDS = { width: 10.5, height: 2.0 };
+// Greeting box on a wide screen; on narrow screens it shrinks to the visible width
+// and the sentence wraps onto more lines.
+const TEXT_MAX_WIDTH = 10.5;
 const TEXT_Y_OFFSET = 3.8;
+// Default framing distances; portrait screens back off further so nothing is cropped.
+const ENVELOPE_DISTANCE = 2.6;
+const ENVELOPE_HALF_EXTENTS = { w: 1.25, h: 0.95 };
+const TREE_DISTANCE = 10.5;
+const TREE_HALF_EXTENTS = { w: 4.0, h: 4.4 };
 // How long the fingertip must rest on a photo to select it.
 const PHOTO_DWELL_MS = 1000;
 // A burst of wheel ticks counts as one zoom interaction for the guide.
@@ -53,6 +60,7 @@ export class App {
   private photoOpen = false;
   private wheelHandler: (() => void) | null = null;
   private dragHandler: ((e: PointerEvent) => void) | null = null;
+  private lastAspect = 0;
 
   constructor(host: HTMLElement, config: ChristmasTreeConfig) {
     this.config = config;
@@ -76,7 +84,10 @@ export class App {
     );
 
     const anchors = generateBranchAnchors(POLAROID_ANCHOR_COUNT);
-    this.polaroids = new Polaroids(this.runtime.scene, this.config.photos, anchors);
+    this.polaroids = new Polaroids(this.runtime.scene, this.config.photos, anchors, {
+      renderer: this.runtime.renderer,
+      camera: this.runtime.camera,
+    });
     this.ornaments = new Ornaments(this.runtime.scene, 64);
 
     this.backgroundLights = new BackgroundLights(this.runtime.scene, 240);
@@ -85,7 +96,12 @@ export class App {
 
     const coarsePointer =
       typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
-    this.guide = new ControlsGuide(host, { gestures: config.gestures, touch: coarsePointer });
+    this.guide = new ControlsGuide(host, {
+      gestures: config.gestures,
+      touch: coarsePointer,
+      language: config.language,
+    });
+    this.frameEnvelope();
 
     this.phase = new PhaseMachine();
     this.wirePhases();
@@ -99,9 +115,11 @@ export class App {
   public start(): void {
     this.unsubFrame = this.runtime.onFrame((dt) => {
       this.elapsedTime += dt;
+      if (this.runtime.camera.aspect !== this.lastAspect) this.onAspectChange();
       this.envelope.update(dt);
       this.particles.update(dt);
       this.cameraController.update();
+      this.polaroids.update();
       this.polaroids.updateBillboard(this.runtime.camera);
       this.ornaments.update(dt);
       this.backgroundLights.update(this.elapsedTime);
@@ -204,7 +222,7 @@ export class App {
    * matters. Returns the callback to run once the camera request is answered.
    */
   private startCameraHint(): (granted: boolean) => void {
-    const hint = new CameraHint(this.hostElement);
+    const hint = new CameraHint(this.hostElement, this.config.language);
     this.cameraHint = hint;
     let answered = false;
     let status: PermissionStatus | null = null;
@@ -249,6 +267,35 @@ export class App {
     void this.envelope.playOpen().then(() => this.phase.advance());
   }
 
+  /** Distance from which the whole tree (and the greeting above it) fits on screen. */
+  private treeDistance(): number {
+    return fitDistance(this.runtime.camera, TREE_HALF_EXTENTS.w, TREE_HALF_EXTENTS.h, TREE_DISTANCE);
+  }
+
+  /** Keeps the envelope fully in view, whatever the screen shape. */
+  private frameEnvelope(): void {
+    const cam = this.runtime.camera;
+    const d = fitDistance(cam, ENVELOPE_HALF_EXTENTS.w, ENVELOPE_HALF_EXTENTS.h, ENVELOPE_DISTANCE);
+    cam.position.set(0, 0, d);
+    cam.lookAt(0, 0, 0);
+  }
+
+  private onAspectChange(): void {
+    this.lastAspect = this.runtime.camera.aspect;
+    if (this.phase.current() === 'envelope' && !this.envelopeOpening) this.frameEnvelope();
+  }
+
+  /** The greeting box: as wide as the screen allows at the tree distance, taller when narrow. */
+  private textBounds(): { width: number; height: number } {
+    const cam = this.runtime.camera;
+    const d = this.treeDistance();
+    const viewH = 2 * d * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+    const viewW = viewH * (cam.aspect > 0 ? cam.aspect : 1);
+    const width = Math.min(TEXT_MAX_WIDTH, viewW * 0.84);
+    const height = Math.min(viewH * 0.42, Math.max(2.2, 22 / width));
+    return { width, height };
+  }
+
   private addLights(): void {
     const ambient = new THREE.AmbientLight(0xffffff, 0.55);
     const envelopeKey = new THREE.DirectionalLight(0xfff2d4, 0.9);
@@ -289,10 +336,10 @@ export class App {
       this.particles.startBurst(this.envelope.getCenter());
       this.audio.play('whoosh');
       void this.envelope.fadeOut();
-      void this.cameraController.playIntroPullback();
+      void this.cameraController.playIntroPullback(this.treeDistance());
     });
     this.phase.onEnter('text', () => {
-      const pts = sampleTextPoints(resolveGreeting(this.config), this.particles.count, TEXT_BOUNDS);
+      const pts = sampleTextPoints(resolveGreeting(this.config), this.particles.count, this.textBounds());
       for (let i = 1; i < pts.length; i += 3) pts[i] += TEXT_Y_OFFSET;
       this.particles.setTargets(pts);
       this.backgroundLights.setBrightness(2.1, 1600);

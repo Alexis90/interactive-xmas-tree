@@ -6,6 +6,8 @@ export const PALETTE = {
   ivory: '#fff9ec',
 } as const;
 
+import { stringsFor } from './i18n';
+
 export interface ChristmasTreeConfig {
   photos: string[];
   /**
@@ -22,6 +24,11 @@ export interface ChristmasTreeConfig {
   sealLogo?: string;
   /** Optional background-music URL. Defaults to the bundled holiday loop; set it when your bundler does not copy package assets. */
   musicUrl?: string;
+  /**
+   * Language of the on-screen guides and of the default greeting:
+   * 'en' | 'fr' | 'zh' | 'es' | 'ru' (regional tags like "fr-FR" accepted). Falls back to English.
+   */
+  language?: string;
   gestures: boolean;
   autoplayMusic: boolean;
 }
@@ -32,22 +39,23 @@ export const DEFAULT_CONFIG: ChristmasTreeConfig = {
   autoplayMusic: true,
 };
 
-/** Sentence shown when the parent passes no greeting at all. */
-export const DEFAULT_GREETING = 'Alexis, thank you for a wonderful year';
-
-const LEGACY_GREETING_BODY = 'Thank you for a wonderful year';
+/** Sentence shown when the parent passes no greeting at all (English; see `language`). */
+export const DEFAULT_GREETING = stringsFor('en').defaultGreeting;
 
 /**
  * The sentence to write in particles: the parent's full `greeting` if given,
- * else the legacy `firstName` + `greetingText` combination, else DEFAULT_GREETING.
+ * else the legacy `firstName` + `greetingText` combination, else the default greeting in the configured language.
  */
-export function resolveGreeting(config: Pick<ChristmasTreeConfig, 'greeting' | 'greetingText' | 'firstName'>): string {
+export function resolveGreeting(
+  config: Pick<ChristmasTreeConfig, 'greeting' | 'greetingText' | 'firstName' | 'language'>,
+): string {
   const full = config.greeting?.trim();
   if (full) return full;
   const body = config.greetingText?.trim();
   const name = config.firstName?.trim();
-  if (!body && !name) return DEFAULT_GREETING;
-  return composeGreeting(body || LEGACY_GREETING_BODY, name);
+  const copy = stringsFor(config.language);
+  if (!body && !name) return copy.defaultGreeting;
+  return composeGreeting(body || copy.legacyGreetingBody, name);
 }
 
 /**
